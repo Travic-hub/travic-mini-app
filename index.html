@@ -1,0 +1,131 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<title>TRAVIC Mining</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;padding:22px 17px 35px;
+ background:#071321;color:#fff;
+ font-family:Arial,sans-serif;
+}
+header{display:flex;align-items:center;gap:12px;margin-bottom:25px}
+.logo{
+ width:49px;height:49px;border-radius:15px;
+ background:linear-gradient(135deg,#14d8cf,#1765c9);
+ display:grid;place-items:center;font-size:27px;font-weight:bold;
+}
+h1{font-size:21px;margin:0}
+.sub{font-size:11px;color:#91aabd;margin-top:5px}
+.status{margin-left:auto;color:#48e2b5;font-size:11px}
+.card{
+ background:linear-gradient(145deg,#12304a,#102238);
+ border:1px solid #25445d;border-radius:19px;
+ padding:19px;margin-bottom:16px;
+}
+.muted{color:#9bb4c7;font-size:12px}
+.amount{font-size:34px;font-weight:bold;margin:12px 0 5px}
+.coin{color:#40d8c5;font-size:13px}
+.section{font-size:17px;font-weight:bold;margin-bottom:15px}
+.progress{
+ height:10px;background:#29455d;border-radius:20px;
+ overflow:hidden;margin:13px 0;
+}
+.bar{height:100%;width:0%;background:linear-gradient(90deg,#16c9bc,#4ee4a9)}
+button{
+ width:100%;padding:16px;border:0;border-radius:13px;
+ background:linear-gradient(100deg,#087f88,#16b99e);
+ color:white;font-size:15px;font-weight:bold;
+ margin-top:9px;
+}
+button.secondary{background:#1c3851;border:1px solid #31536c}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.small{font-size:23px;font-weight:bold;margin-top:10px}
+.wallet{color:#f3c66a;font-size:13px}
+.footer{text-align:center;color:#708da4;font-size:11px;margin-top:24px}
+</style>
+</head>
+<body>
+
+<header>
+ <div class="logo">T</div>
+ <div>
+  <h1>TRAVIC MINING</h1>
+  <div class="sub">MOVE VALUE. BUILD TOGETHER.</div>
+ </div>
+ <div class="status">● ONLINE</div>
+</header>
+
+<div class="card">
+ <div class="muted">YOUR TOTAL TRAVIC BALANCE</div>
+ <div class="amount" id="balance">0.00000000</div>
+ <div class="coin">TRAVIC</div>
+</div>
+
+<div class="card">
+ <div class="section">⛏️ Mining Center</div>
+ <div class="muted">Mining status</div>
+ <div class="small" id="status">Checking...</div>
+ <div class="progress"><div class="bar" id="bar"></div></div>
+ <div class="muted" id="progressText">Your mining progress</div>
+ <button id="mineButton">START MINING</button>
+ <button class="secondary" id="claimButton">CLAIM TRAVIC</button>
+</div>
+
+<div class="grid">
+ <div class="card">
+  <div class="muted">👥 REFERRALS</div>
+  <div class="small" id="referrals">0</div>
+ </div>
+ <div class="card">
+  <div class="muted">💳 WALLET</div>
+  <div class="wallet">Not connected</div>
+ </div>
+</div>
+
+<div class="card">
+ <div class="section">💳 Keeper Wallet</div>
+ <div class="muted">Connect your Keeper wallet in a future secure integration.</div>
+ <button class="secondary" id="walletButton">WALLET COMING SOON</button>
+</div>
+
+<div class="card">
+ <div class="section">📊 Account</div>
+ <div class="muted">TRAVIC mining account</div>
+ <div class="small" id="username">Telegram user</div>
+ <div class="muted" id="userid"></div>
+</div>
+
+<div class="footer">
+ TRAVIC MINING • Official Mini App<br>
+ Dashboard preview — live account integration pending.
+</div>
+
+<script>
+const tg = window.Telegram.WebApp;
+tg.ready();
+tg.expand();
+
+const user = tg.initDataUnsafe?.user;
+if(user){
+ document.getElementById("username").textContent =
+  user.first_name || "TRAVIC Miner";
+ document.getElementById("userid").textContent =
+  "Telegram ID: " + user.id;
+}
+
+document.getElementById("mineButton").onclick = () =>
+ tg.showAlert("Mining controls will be connected to the TRAVIC bot.");
+
+document.getElementById("claimButton").onclick = () =>
+ tg.showAlert("Claim service will be connected to your TRAVIC account.");
+
+document.getElementById("walletButton").onclick = () =>
+ tg.showAlert("Keeper Wallet integration is not connected yet.");
+</script>
+</body>
+</html>
