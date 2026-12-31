@@ -1,17 +1,19 @@
 
+
 import os
 import time
 import hmac
 import json
 import hashlib
-import sqlite3
 from urllib.parse import parse_qsl
 
+import psycopg
+from psycopg.rows import dict_row
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 BOT_TOKEN = os.environ["TRAVIC_BOT_TOKEN"]
-DATABASE = os.getenv("DATABASE_PATH", "/var/data/travic_database.db")
+DATABASE_URL = os.environ["DATABASE_URL"]
 
 MINING_RATE = 0.5
 MAX_CLAIM_HOURS = 24
@@ -21,26 +23,24 @@ app = FastAPI(title="TRAVIC Mining API")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "https://travic-hub.github.io"
-    ],
+    allow_origins=["https://travic-hub.github.io"],
     allow_methods=["GET", "POST"],
     allow_headers=["Authorization", "Content-Type"],
 )
 
 
 def get_db():
-    os.makedirs(os.path.dirname(DATABASE), exist_ok=True)
-    conn = sqlite3.connect(DATABASE, timeout=30)
-    conn.row_factory = sqlite3.Row
-    return conn
+    return psycopg.connect(
+        DATABASE_URL,
+        row_factory=dict_row,
+        connect_timeout=15
+    )
 
 
 def verify_telegram(init_data):
     try:
         fields = dict(parse_qsl(init_data, keep_blank_values=True))
         received_hash = fields.pop("hash")
-
         auth_date = int(fields["auth_date"])
 
         if time.time() - auth_date > MAX_AUTH_AGE:
@@ -66,8 +66,7 @@ def verify_telegram(init_data):
         if not hmac.compare_digest(calculated_hash, received_hash):
             raise ValueError("Invalid Telegram signature")
 
-        user = json.loads(fields["user"])
-        return user
+        return json.loads(fields["user"])
 
     except Exception:
         raise HTTPException(
@@ -78,14 +77,25 @@ def verify_telegram(init_data):
 
 def authenticate(authorization):
     if not authorization or not authorization.startswith("tma "):
-        raise HTTPException(status_code=401, detail="Telegram login required")
+        raise HTTPException(
+            status_code=401,
+            detail="Telegram login required"
+        )
 
     return verify_telegram(authorization[4:])
 
 
 @app.get("/health")
 def health():
-    return {"status": "TRAVIC API online"}
+    try:
+        with get_db() as conn:
+            conn.execute("SELECT 1")
+        return {"status": "TRAVIC API online", "database": "connected"}
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Database connection unavailable"
+        )
 
 
 @app.get("/api/me")
@@ -93,42 +103,31 @@ def my_account(authorization: str = Header(None)):
     user = authenticate(authorization)
     user_id = int(user["id"])
 
-    conn = get_db()
-    try:
+    with get_db() as conn:
+        conn.execute("""
+            INSERT INTO users
+            (user_id, username, balance, referrals, mining_active, created_at)
+            VALUES (%s, %s, 0, 0, 0, %s)
+            ON CONFLICT (user_id) DO NOTHING
+        """, (user_id, user.get("username"), time.time()))
+
         row = conn.execute(
-            "SELECT * FROM users WHERE user_id = ?",
+            "SELECT * FROM users WHERE user_id = %s",
             (user_id,)
         ).fetchone()
-
-        if row is None:
-            conn.execute("""
-                INSERT INTO users
-                (user_id, username, balance, referrals, wallet,
-                 referred_by, mining_start, last_claim,
-                 mining_active, created_at)
-                VALUES (?, ?, 0, 0, NULL, NULL, NULL, NULL, 0, ?)
-            """, (user_id, user.get("username"), time.time()))
-            conn.commit()
-
-            row = conn.execute(
-                "SELECT * FROM users WHERE user_id = ?",
-                (user_id,)
-            ).fetchone()
 
         return {
             "user": {
                 "id": row["user_id"],
                 "username": row["username"],
-                "balance": row["balance"],
-                "referrals": row["referrals"]
+                "balance": row["balance"] or 0,
+                "referrals": row["referrals"] or 0
             },
             "mining": {
                 "active": bool(row["mining_active"]),
                 "rate": MINING_RATE
             }
         }
-    finally:
-        conn.close()
 
 
 @app.post("/api/mining/start")
@@ -137,40 +136,34 @@ def start_mining(authorization: str = Header(None)):
     user_id = int(user["id"])
     now = time.time()
 
-    conn = get_db()
-    try:
-        conn.execute("BEGIN IMMEDIATE")
+    with get_db() as conn:
+        conn.execute("""
+            INSERT INTO users
+            (user_id, username, balance, referrals, mining_active, created_at)
+            VALUES (%s, %s, 0, 0, 0, %s)
+            ON CONFLICT (user_id) DO NOTHING
+        """, (user_id, user.get("username"), now))
 
-        row = conn.execute(
-            "SELECT mining_active FROM users WHERE user_id = ?",
-            (user_id,)
-        ).fetchone()
-
-        if row is None:
-            conn.execute("""
-                INSERT INTO users
-                (user_id, username, balance, referrals, created_at)
-                VALUES (?, ?, 0, 0, ?)
-            """, (user_id, user.get("username"), now))
-            row = {"mining_active": 0}
+        row = conn.execute("""
+            SELECT mining_active FROM users
+            WHERE user_id = %s
+            FOR UPDATE
+        """, (user_id,)).fetchone()
 
         if row["mining_active"]:
-            conn.commit()
-            return {"message": "Your TRAVIC mining session is already active."}
+            return {
+                "message": "Your TRAVIC mining session is already active."
+            }
 
         conn.execute("""
             UPDATE users
-            SET mining_active = 1, mining_start = ?, last_claim = ?
-            WHERE user_id = ?
+            SET mining_active = 1,
+                mining_start = %s,
+                last_claim = %s
+            WHERE user_id = %s
         """, (now, now, user_id))
 
-        conn.commit()
         return {"message": "TRAVIC mining started successfully."}
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
 
 
 @app.post("/api/mining/claim")
@@ -179,13 +172,12 @@ def claim_mining(authorization: str = Header(None)):
     user_id = int(user["id"])
     now = time.time()
 
-    conn = get_db()
-    try:
-        conn.execute("BEGIN IMMEDIATE")
-
+    with get_db() as conn:
         row = conn.execute("""
             SELECT balance, mining_active, last_claim
-            FROM users WHERE user_id = ?
+            FROM users
+            WHERE user_id = %s
+            FOR UPDATE
         """, (user_id,)).fetchone()
 
         if row is None or not row["mining_active"]:
@@ -207,26 +199,30 @@ def claim_mining(authorization: str = Header(None)):
 
         conn.execute("""
             UPDATE users
-            SET balance = balance + ?, last_claim = ?
-            WHERE user_id = ?
+            SET balance = COALESCE(balance, 0) + %s,
+                last_claim = %s
+            WHERE user_id = %s
         """, (amount, now, user_id))
+
+        # Generate a unique transaction ID safely.
+        conn.execute("""
+            LOCK TABLE transactions IN EXCLUSIVE MODE
+        """)
+
+        next_id = conn.execute("""
+            SELECT COALESCE(MAX(transaction_id), 0) + 1 AS next_id
+            FROM transactions
+        """).fetchone()["next_id"]
 
         conn.execute("""
             INSERT INTO transactions
-            (user_id, transaction_type, amount, description, created_at)
-            VALUES (?, 'mining', ?, 'TRAVIC mining claim', ?)
-        """, (user_id, amount, now))
-
-        conn.commit()
+            (transaction_id, user_id, transaction_type,
+             amount, description, created_at)
+            VALUES (%s, %s, 'mining', %s,
+                    'TRAVIC mining claim', %s)
+        """, (next_id, user_id, amount, now))
 
         return {
             "message": f"Successfully claimed {amount:.8f} TRAVIC.",
             "amount": amount
         }
-
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
-
