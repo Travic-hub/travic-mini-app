@@ -105,27 +105,99 @@ button.secondary{background:#1c3851;border:1px solid #31536c}
  Dashboard preview — live account integration pending.
 </div>
 
+<
 <script>
 const tg = window.Telegram.WebApp;
 tg.ready();
 tg.expand();
 
+// We will insert the real backend URL after deployment.
+const API_BASE = "https://YOUR-BACKEND-URL";
+
 const user = tg.initDataUnsafe?.user;
-if(user){
- document.getElementById("username").textContent =
-  user.first_name || "TRAVIC Miner";
- document.getElementById("userid").textContent =
-  "Telegram ID: " + user.id;
+
+if (user) {
+  document.getElementById("username").textContent =
+    user.first_name || "TRAVIC Miner";
+
+  document.getElementById("userid").textContent =
+    "Telegram ID: " + user.id;
 }
 
-document.getElementById("mineButton").onclick = () =>
- tg.showAlert("Mining controls will be connected to the TRAVIC bot.");
+async function apiRequest(path, method = "GET") {
+  if (!tg.initData) {
+    throw new Error("Please open TRAVIC inside Telegram.");
+  }
 
-document.getElementById("claimButton").onclick = () =>
- tg.showAlert("Claim service will be connected to your TRAVIC account.");
+  const response = await fetch(API_BASE + path, {
+    method,
+    headers: {
+      "Authorization": "tma " + tg.initData,
+      "Content-Type": "application/json"
+    }
+  });
 
-document.getElementById("walletButton").onclick = () =>
- tg.showAlert("Keeper Wallet integration is not connected yet.");
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.error || "Request failed.");
+  }
+
+  return data;
+}
+
+async function loadAccount() {
+  try {
+    const data = await apiRequest("/api/me");
+
+    document.getElementById("balance").textContent =
+      Number(data.user.balance).toFixed(8);
+
+    document.getElementById("referrals").textContent =
+      data.user.referrals;
+
+    document.getElementById("status").textContent =
+      data.mining.active ? "Mining Active" : "Not Mining";
+
+    document.getElementById("progressText").textContent =
+      data.mining.active
+        ? "Mining rate: 0.5 TRAVIC per hour"
+        : "Start mining to earn TRAVIC";
+
+  } catch (error) {
+    document.getElementById("status").textContent =
+      "Connection pending";
+    console.log(error.message);
+  }
+}
+
+document.getElementById("mineButton").onclick = async () => {
+  try {
+    await apiRequest("/api/mining/start", "POST");
+    await loadAccount();
+    tg.showAlert("TRAVIC mining started!");
+  } catch (error) {
+    tg.showAlert(error.message);
+  }
+};
+
+document.getElementById("claimButton").onclick = async () => {
+  try {
+    const data = await apiRequest("/api/mining/claim", "POST");
+    await loadAccount();
+    tg.showAlert(data.message || "TRAVIC claim processed.");
+  } catch (error) {
+    tg.showAlert(error.message);
+  }
+};
+
+document.getElementById("walletButton").onclick = () => {
+  tg.showAlert("Keeper Wallet integration is coming later.");
+};
+
+loadAccount();
 </script>
+
+
 </body>
 </html>
