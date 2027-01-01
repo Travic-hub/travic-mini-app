@@ -128,7 +128,7 @@ def my_account(authorization: str = Header(None)):
     "rate": MINING_RATE,
     "started_at": row["mining_start"],
     "last_claim_at": row["last_claim"] or row["mining_start"]
-            }
+            
                 
 
             }
