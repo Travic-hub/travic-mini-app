@@ -15,7 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 BOT_TOKEN = os.environ["TRAVIC_BOT_TOKEN"]
 DATABASE_URL = os.environ["DATABASE_URL"]
 
-MINING_RATE = 0.5
+MINING_RATE = 5.0
 MAX_CLAIM_HOURS = 24
 MAX_AUTH_AGE = 86400
 
