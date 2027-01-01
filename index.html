@@ -6,48 +6,268 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <title>TRAVIC Mining</title>
+
 <style>
-*{box-sizing:border-box}
-body{
- margin:0;padding:22px 17px 35px;
- background:#071321;color:#fff;
- font-family:Arial,sans-serif;
+* {
+  box-sizing: border-box;
 }
-header{display:flex;align-items:center;gap:12px;margin-bottom:25px}
-.logo{
- width:49px;height:49px;border-radius:15px;
- background:linear-gradient(135deg,#14d8cf,#1765c9);
- display:grid;place-items:center;font-size:27px;font-weight:bold;
+
+:root {
+  --navy: #07111f;
+  --panel: #101f32;
+  --panel-light: #172b42;
+  --gold: #e7bd65;
+  --gold-light: #ffe2a0;
+  --text: #ffffff;
+  --muted: #9aadc1;
+  --border: #34445a;
 }
-h1{font-size:21px;margin:0}
-.sub{font-size:11px;color:#91aabd;margin-top:5px}
-.status{margin-left:auto;color:#48e2b5;font-size:11px}
-.card{
- background:linear-gradient(145deg,#12304a,#102238);
- border:1px solid #25445d;border-radius:19px;
- padding:19px;margin-bottom:16px;
+
+body {
+  margin: 0;
+  padding: 24px 18px 40px;
+  background:
+    radial-gradient(ellipse at top, #182a40 0%, #07111f 58%);
+  color: var(--text);
+  font-family: Arial, sans-serif;
+  min-height: 100vh;
 }
-.muted{color:#9bb4c7;font-size:12px}
-.amount{font-size:34px;font-weight:bold;margin:12px 0 5px}
-.coin{color:#40d8c5;font-size:13px}
-.section{font-size:17px;font-weight:bold;margin-bottom:15px}
-.progress{
- height:10px;background:#29455d;border-radius:20px;
- overflow:hidden;margin:13px 0;
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin: 0 auto 26px;
+  max-width: 1050px;
 }
-.bar{height:100%;width:0%;background:linear-gradient(90deg,#16c9bc,#4ee4a9)}
-button{
- width:100%;padding:16px;border:0;border-radius:13px;
- background:linear-gradient(100deg,#087f88,#16b99e);
- color:white;font-size:15px;font-weight:bold;
- margin-top:9px;
+
+.logo {
+  width: 52px;
+  height: 52px;
+  flex-shrink: 0;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #ffe5a1, #b98732);
+  color: #182031;
+  display: grid;
+  place-items: center;
+  font-size: 27px;
+  font-weight: bold;
+  box-shadow: 0 4px 20px #d6a64a30;
 }
-button.secondary{background:#1c3851;border:1px solid #31536c}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.small{font-size:23px;font-weight:bold;margin-top:10px}
-.wallet{color:#f3c66a;font-size:13px}
-.footer{text-align:center;color:#708da4;font-size:11px;margin-top:24px}
+
+h1 {
+  font-size: 21px;
+  margin: 0;
+  letter-spacing: 1px;
+}
+
+.sub {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 5px;
+  letter-spacing: 1px;
+}
+
+.status {
+  margin-left: auto;
+  color: #55dfad;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.card {
+  width: 100%;
+  max-width: 1050px;
+  margin: 0 auto 17px;
+  background: linear-gradient(145deg, #172a40, #0e1b2d);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 21px;
+  box-shadow: 0 8px 25px #00000025;
+}
+
+.muted {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.amount {
+  font-size: clamp(29px, 6vw, 43px);
+  font-weight: bold;
+  margin: 13px 0 5px;
+  color: var(--gold-light);
+  overflow-wrap: anywhere;
+}
+
+.coin {
+  color: var(--gold);
+  font-size: 13px;
+  letter-spacing: 1px;
+}
+
+.section {
+  font-size: 17px;
+  font-weight: bold;
+  margin-bottom: 15px;
+  color: var(--gold-light);
+}
+
+.progress {
+  height: 10px;
+  background: #29394d;
+  border-radius: 20px;
+  overflow: hidden;
+  margin: 15px 0;
+}
+
+.bar {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #b98732, #ffe2a0);
+  border-radius: 20px;
+}
+
+button {
+  width: 100%;
+  min-height: 48px;
+  padding: 14px 17px;
+  border: 1px solid #c99b49;
+  border-radius: 13px;
+  background: linear-gradient(110deg, #b98732, #f0ce80);
+  color: #172033;
+  font-size: 14px;
+  font-weight: bold;
+  margin-top: 10px;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+button.secondary {
+  background: #1a2d43;
+  border: 1px solid #52637a;
+  color: var(--gold-light);
+}
+
+button:active {
+  transform: scale(0.98);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 13px;
+  width: 100%;
+  max-width: 1050px;
+  margin: 0 auto;
+}
+
+.small {
+  font-size: 24px;
+  font-weight: bold;
+  margin-top: 10px;
+  color: var(--gold-light);
+  overflow-wrap: anywhere;
+}
+
+.wallet {
+  color: var(--gold-light);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+#ton-connect {
+  margin-top: 14px;
+  max-width: 100%;
+}
+
+.footer {
+  max-width: 1050px;
+  margin: 25px auto 0;
+  text-align: center;
+  color: #8194a9;
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+/* Small phones */
+@media (max-width: 480px) {
+  body {
+    padding: 17px 12px 30px;
+  }
+
+  header {
+    gap: 10px;
+    margin-bottom: 20px;
+  }
+
+  .logo {
+    width: 45px;
+    height: 45px;
+    font-size: 23px;
+  }
+
+  h1 {
+    font-size: 17px;
+  }
+
+  .card {
+    padding: 17px;
+    border-radius: 17px;
+  }
+
+  .amount {
+    font-size: 30px;
+  }
+
+  .section {
+    font-size: 16px;
+  }
+
+  .grid {
+    gap: 9px;
+  }
+
+  .small {
+    font-size: 20px;
+  }
+}
+
+/* Medium phones and tablets */
+@media (min-width: 481px) and (max-width: 900px) {
+  body {
+    padding: 25px 25px 40px;
+  }
+
+  .card {
+    padding: 23px;
+  }
+
+  .grid {
+    gap: 15px;
+  }
+}
+
+/* Extra large screens and desktops */
+@media (min-width: 901px) {
+  body {
+    padding: 35px 30px 50px;
+  }
+
+  .card {
+    padding: 27px;
+  }
+
+  .grid {
+    gap: 18px;
+  }
+
+  button {
+    max-width: 420px;
+  }
+}
 </style>
+
 </head>
 <body>
 
