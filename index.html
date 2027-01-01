@@ -116,17 +116,24 @@ tg.ready();
 tg.expand();
 
 const API_BASE = "https://travic-mini-app.onrender.com";
+let timerInterval = null;
+
+function setText(id, value) {
+  const element = document.getElementById(id);
+  if (element) element.textContent = value;
+}
+
+function setBar(value) {
+  const bar = document.getElementById("bar");
+  if (bar) bar.style.width = value;
+}
+
 const user = tg.initDataUnsafe?.user;
 
 if (user) {
-  document.getElementById("username").textContent =
-    user.first_name || "TRAVIC Miner";
-
-  document.getElementById("userid").textContent =
-    "Telegram ID: " + user.id;
+  setText("username", user.first_name || "TRAVIC Miner");
+  setText("userid", "Telegram ID: " + user.id);
 }
-
-let timerInterval = null;
 
 async function apiRequest(path, method = "GET") {
   if (!tg.initData) {
@@ -151,13 +158,12 @@ async function apiRequest(path, method = "GET") {
 }
 
 function startClaimTimer(lastClaimAt) {
-  if (timerInterval) {
-    clearInterval(timerInterval);
-  }
+  if (timerInterval) clearInterval(timerInterval);
 
   const timer = document.getElementById("miningTimer");
   const label = document.getElementById("timerLabel");
-  const bar = document.getElementById("bar");
+
+  if (!timer || !label) return;
 
   if (!lastClaimAt) {
     timer.textContent = "00:00:00";
@@ -166,7 +172,7 @@ function startClaimTimer(lastClaimAt) {
   }
 
   const claimTime = Number(lastClaimAt) * 1000;
-  const maxSeconds = 24 * 60 * 60;
+  const maxSeconds = 86400;
 
   function updateTimer() {
     const elapsed = Math.max(
@@ -189,8 +195,7 @@ function startClaimTimer(lastClaimAt) {
       ? "Time until next claim"
       : "Ready to claim TRAVIC";
 
-    bar.style.width =
-      Math.min(100, (elapsed / maxSeconds) * 100) + "%";
+    setBar(Math.min(100, elapsed / maxSeconds * 100) + "%");
   }
 
   updateTimer();
@@ -201,19 +206,16 @@ async function loadAccount() {
   try {
     const data = await apiRequest("/api/me");
 
-    document.getElementById("balance").textContent =
-      Number(data.user.balance).toFixed(8);
+    setText("balance", Number(data.user.balance).toFixed(8));
+    setText("referrals", data.user.referrals);
+    setText("status", data.mining.active ? "Mining Active" : "Not Mining");
 
-    document.getElementById("referrals").textContent =
-      data.user.referrals;
-
-    document.getElementById("status").textContent =
-      data.mining.active ? "Mining Active" : "Not Mining";
-
-    document.getElementById("progressText").textContent =
+    setText(
+      "progressText",
       data.mining.active
         ? "Mining rate: " + data.mining.rate + " TRAVIC per hour"
-        : "Start mining to earn TRAVIC";
+        : "Start mining to earn TRAVIC"
+    );
 
     if (data.mining.active) {
       startClaimTimer(
@@ -221,45 +223,53 @@ async function loadAccount() {
       );
     } else {
       if (timerInterval) clearInterval(timerInterval);
-      document.getElementById("miningTimer").textContent = "--:--:--";
-      document.getElementById("timerLabel").textContent =
-        "Start mining to begin";
-      document.getElementById("bar").style.width = "0%";
+      setText("miningTimer", "--:--:--");
+      setText("timerLabel", "Start mining to begin");
+      setBar("0%");
     }
 
   } catch (error) {
-    document.getElementById("status").textContent =
-      "Error: " + error.message;
+    setText("status", "Error: " + error.message);
     console.log(error);
   }
 }
 
-document.getElementById("mineButton").onclick = async () => {
-  try {
-    await apiRequest("/api/mining/start", "POST");
-    await loadAccount();
-    tg.showAlert("TRAVIC mining started!");
-  } catch (error) {
-    tg.showAlert(error.message);
-  }
-};
+const mineButton = document.getElementById("mineButton");
+if (mineButton) {
+  mineButton.onclick = async () => {
+    try {
+      await apiRequest("/api/mining/start", "POST");
+      await loadAccount();
+      tg.showAlert("TRAVIC mining started!");
+    } catch (error) {
+      tg.showAlert(error.message);
+    }
+  };
+}
 
-document.getElementById("claimButton").onclick = async () => {
-  try {
-    const data = await apiRequest("/api/mining/claim", "POST");
-    await loadAccount();
-    tg.showAlert(data.message || "TRAVIC claim processed.");
-  } catch (error) {
-    tg.showAlert(error.message);
-  }
-};
+const claimButton = document.getElementById("claimButton");
+if (claimButton) {
+  claimButton.onclick = async () => {
+    try {
+      const data = await apiRequest("/api/mining/claim", "POST");
+      await loadAccount();
+      tg.showAlert(data.message || "TRAVIC claim processed.");
+    } catch (error) {
+      tg.showAlert(error.message);
+    }
+  };
+}
 
-document.getElementById("walletButton").onclick = () => {
-  tg.showAlert("Keeper Wallet integration is coming later.");
-};
+const walletButton = document.getElementById("walletButton");
+if (walletButton) {
+  walletButton.onclick = () => {
+    tg.showAlert("Keeper Wallet integration is coming later.");
+  };
+}
 
 loadAccount();
 </script>
+
 
 
 
