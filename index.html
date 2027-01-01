@@ -107,14 +107,13 @@ button.secondary{background:#1c3851;border:1px solid #31536c}
 </div>
 
 
+
 <script>
 const tg = window.Telegram.WebApp;
 tg.ready();
 tg.expand();
 
-// We will insert the real backend URL after deployment.
 const API_BASE = "https://travic-mini-app.onrender.com";
-
 const user = tg.initDataUnsafe?.user;
 
 if (user) {
@@ -124,6 +123,8 @@ if (user) {
   document.getElementById("userid").textContent =
     "Telegram ID: " + user.id;
 }
+
+let timerInterval = null;
 
 async function apiRequest(path, method = "GET") {
   if (!tg.initData) {
@@ -141,10 +142,57 @@ async function apiRequest(path, method = "GET") {
   const data = await response.json();
 
   if (!response.ok) {
-    throw new Error(data.error || "Request failed.");
+    throw new Error(data.detail || data.error || "Request failed.");
   }
 
   return data;
+}
+
+function startClaimTimer(lastClaimAt) {
+  if (timerInterval) {
+    clearInterval(timerInterval);
+  }
+
+  const timer = document.getElementById("miningTimer");
+  const label = document.getElementById("timerLabel");
+  const bar = document.getElementById("bar");
+
+  if (!lastClaimAt) {
+    timer.textContent = "00:00:00";
+    label.textContent = "Mining time unavailable";
+    return;
+  }
+
+  const claimTime = Number(lastClaimAt) * 1000;
+  const maxSeconds = 24 * 60 * 60;
+
+  function updateTimer() {
+    const elapsed = Math.max(
+      0,
+      Math.floor((Date.now() - claimTime) / 1000)
+    );
+
+    const remaining = Math.max(0, maxSeconds - elapsed);
+
+    const hours = Math.floor(remaining / 3600);
+    const minutes = Math.floor((remaining % 3600) / 60);
+    const seconds = remaining % 60;
+
+    timer.textContent =
+      String(hours).padStart(2, "0") + ":" +
+      String(minutes).padStart(2, "0") + ":" +
+      String(seconds).padStart(2, "0");
+
+    label.textContent = remaining > 0
+      ? "Time until next claim"
+      : "Ready to claim TRAVIC";
+
+    bar.style.width =
+      Math.min(100, (elapsed / maxSeconds) * 100) + "%";
+  }
+
+  updateTimer();
+  timerInterval = setInterval(updateTimer, 1000);
 }
 
 async function loadAccount() {
@@ -161,21 +209,26 @@ async function loadAccount() {
       data.mining.active ? "Mining Active" : "Not Mining";
 
     document.getElementById("progressText").textContent =
-  data.mining.active
-    ? "Mining rate: " + data.mining.rate + " TRAVIC per hour"
-    : "Start mining to earn TRAVIC";
-      
-        
-        
+      data.mining.active
+        ? "Mining rate: " + data.mining.rate + " TRAVIC per hour"
+        : "Start mining to earn TRAVIC";
+
+    if (data.mining.active) {
+      startClaimTimer(
+        data.mining.last_claim_at || data.mining.started_at
+      );
+    } else {
+      if (timerInterval) clearInterval(timerInterval);
+      document.getElementById("miningTimer").textContent = "--:--:--";
+      document.getElementById("timerLabel").textContent =
+        "Start mining to begin";
+      document.getElementById("bar").style.width = "0%";
+    }
 
   } catch (error) {
-  document.getElementById("status").textContent =
-    "Error: " + error.message;
-  console.log(error);
-  }
-    
-      
-    
+    document.getElementById("status").textContent =
+      "Error: " + error.message;
+    console.log(error);
   }
 }
 
@@ -205,6 +258,7 @@ document.getElementById("walletButton").onclick = () => {
 
 loadAccount();
 </script>
+
 
 
 </body>
