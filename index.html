@@ -86,13 +86,13 @@ button.secondary{background:#1c3851;border:1px solid #31536c}
  </div>
  <div class="card">
   <div class="muted">💳 WALLET</div>
-  <div class="wallet">Not connected</div>
+<div class="wallet" id="walletStatus">Not connected</div>
  </div>
 </div>
 
 <div class="card">
- <div class="section">💳 Keeper Wallet</div>
- <div class="muted">Connect your Keeper wallet in a future secure integration.</div>
+ <div class="section">💳 TRAVIC TON Wallet</div>
+ <div class="muted" id="walletAddress">Connect your TON wallet to receive future TRAV withdrawals.</div>
  <div id="ton-connect"></div>
 
 
@@ -286,12 +286,37 @@ try {
   });
 
   tonConnectUI.onStatusChange(wallet => {
-    if (wallet) {
-      console.log("TRAVIC wallet connected:", wallet.account.address);
-    } else {
-      console.log("TRAVIC wallet disconnected");
+  const status = document.getElementById("walletStatus");
+  const address = document.getElementById("walletAddress");
+
+  if (wallet) {
+    const walletAddress = wallet.account.address;
+
+    if (status) {
+      status.textContent = "Connected";
     }
-  });
+
+    if (address) {
+      address.textContent =
+        walletAddress.slice(0, 8) + "..." +
+        walletAddress.slice(-6);
+    }
+
+    console.log("TRAVIC wallet connected:", walletAddress);
+
+  } else {
+    if (status) {
+      status.textContent = "Not connected";
+    }
+
+    if (address) {
+      address.textContent =
+        "Connect your TON wallet to receive future TRAV withdrawals.";
+    }
+
+    console.log("TRAVIC wallet disconnected");
+  }
+});
 
 } catch (error) {
   console.error("TON Connect error:", error);
