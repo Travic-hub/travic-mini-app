@@ -4,9 +4,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<meta name="theme-color" content="#080909">
 <title>TRAVIC Mining</title>
 
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
 
 <style>
 * {
@@ -16,7 +17,6 @@
 :root {
   --background: #080909;
   --panel: #171a18;
-  --panel-light: #22251f;
   --gold: #d6ad55;
   --gold-light: #f4d486;
   --green: #39d69a;
@@ -32,10 +32,14 @@ html {
 
 body {
   margin: 0;
-  padding: 20px 15px 90px;
+  padding: 20px 15px 105px;
   min-height: 100vh;
-  background:
-    radial-gradient(ellipse at top, #252016 0%, #10110f 38%, #080909 75%);
+  background: radial-gradient(
+    ellipse at top,
+    #252016 0%,
+    #10110f 38%,
+    #080909 75%
+  );
   color: var(--text);
   font-family: Arial, sans-serif;
 }
@@ -49,10 +53,10 @@ header {
 }
 
 .logo {
-  width: 52px;
-  height: 52px;
+  width: 49px;
+  height: 49px;
   flex-shrink: 0;
-  border-radius: 14px;
+  border-radius: 13px;
   object-fit: contain;
   background: #17130b;
   border: 1px solid #80632e;
@@ -60,14 +64,14 @@ header {
 }
 
 h1 {
-  font-size: 21px;
+  font-size: 20px;
   margin: 0;
   letter-spacing: 1px;
   color: var(--gold-light);
 }
 
 .sub {
-  font-size: 11px;
+  font-size: 10px;
   color: var(--muted);
   margin-top: 5px;
   letter-spacing: 1px;
@@ -80,12 +84,22 @@ h1 {
   white-space: nowrap;
 }
 
-.card {
+.tab-page {
+  display: none;
   width: 100%;
   max-width: 1050px;
+  margin: 0 auto;
+}
+
+.tab-page.active {
+  display: block;
+}
+
+.card {
+  width: 100%;
   margin: 0 auto 16px;
   background: linear-gradient(145deg, #20231e, #141613);
-  border: 1px solid #403624;
+  border: 1px solid var(--border);
   border-radius: 19px;
   padding: 21px;
   box-shadow: 0 8px 25px #00000055;
@@ -98,7 +112,7 @@ h1 {
 }
 
 .amount {
-  font-size: clamp(29px, 6vw, 43px);
+  font-size: clamp(28px, 6vw, 43px);
   font-weight: bold;
   margin: 13px 0 5px;
   color: var(--gold-light);
@@ -132,6 +146,7 @@ h1 {
   width: 0%;
   background: linear-gradient(90deg, #a8792d, #f4d486);
   border-radius: 20px;
+  transition: width 0.3s ease;
 }
 
 button {
@@ -146,13 +161,17 @@ button {
   font-weight: bold;
   margin-top: 10px;
   cursor: pointer;
-  transition: 0.2s ease;
 }
 
 button.secondary {
   background: #20231e;
   border: 1px solid #806b42;
   color: var(--gold-light);
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 button:active {
@@ -164,12 +183,11 @@ button:active {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 13px;
   width: 100%;
-  max-width: 1050px;
   margin: 0 auto;
 }
 
 .small {
-  font-size: 24px;
+  font-size: 23px;
   font-weight: bold;
   margin-top: 10px;
   color: var(--gold-light);
@@ -180,10 +198,6 @@ button:active {
   color: var(--green);
   font-size: 13px;
   overflow-wrap: anywhere;
-}
-
-#walletStatus {
-  color: var(--green);
 }
 
 #ton-connect {
@@ -200,14 +214,7 @@ button:active {
   line-height: 1.7;
 }
 
-/* Mining and active status */
-.active,
-.success,
-.online {
-  color: var(--green);
-}
-
-/* Horizontal bottom navigation - applies when its HTML is added */
+/* Five fixed horizontal navigation tabs */
 .bottom-nav {
   position: fixed;
   z-index: 1000;
@@ -252,6 +259,7 @@ button:active {
 
 .nav-item.active {
   color: var(--gold-light);
+  background: #d6ad5510;
 }
 
 .nav-item:active {
@@ -259,44 +267,10 @@ button:active {
 }
 
 /* Small phones */
-@media (max-width: 480px) {
+@media (max-width: 380px) {
   body {
-    padding: 16px 12px 90px;
-  }
-
-  header {
-    gap: 10px;
-    margin-bottom: 19px;
-  }
-
-  .logo {
-    width: 45px;
-    height: 45px;
-  }
-
-  h1 {
-    font-size: 17px;
-  }
-
-  .card {
-    padding: 17px;
-    border-radius: 17px;
-  }
-
-  .amount {
-    font-size: 30px;
-  }
-
-  .section {
-    font-size: 16px;
-  }
-
-  .grid {
-    gap: 9px;
-  }
-
-  .small {
-    font-size: 20px;
+    padding-left: 10px;
+    padding-right: 10px;
   }
 
   .nav-item {
@@ -304,14 +278,18 @@ button:active {
   }
 
   .nav-item .icon {
-    font-size: 19px;
+    font-size: 18px;
+  }
+
+  .card {
+    padding: 16px;
   }
 }
 
 /* Medium phones and tablets */
 @media (min-width: 481px) and (max-width: 900px) {
   body {
-    padding: 24px 24px 95px;
+    padding: 24px 24px 110px;
   }
 
   .card {
@@ -323,18 +301,14 @@ button:active {
   }
 }
 
-/* Extra large screens and desktops */
+/* Large screens */
 @media (min-width: 901px) {
   body {
-    padding: 32px 30px 100px;
+    padding: 32px 30px 110px;
   }
 
   .card {
     padding: 27px;
-  }
-
-  .grid {
-    gap: 18px;
   }
 
   .bottom-nav {
@@ -348,109 +322,259 @@ button:active {
   }
 }
 </style>
-
-
 </head>
+
 <body>
 
 <header>
- <img
-  src="https://travic-hub.github.io/travic-mini-app/file_00000000bad4920aa2a5e2ec0ed70e83.png"
-  alt="TRAVIC Logo"
-  style="width:49px;height:49px;object-fit:contain;border-radius:12px;"
->
- <div>
-  <h1>TRAVIC MINING</h1>
-  <div class="sub">MOVE VALUE. BUILD TOGETHER.</div>
- </div>
- <div class="status">● ONLINE</div>
+  <img
+    class="logo"
+    src="https://travic-hub.github.io/travic-mini-app/file_00000000bad4920aa2a5e2ec0ed70e83.png"
+    alt="TRAVIC Logo"
+  >
+  <div>
+    <h1>TRAVIC MINING</h1>
+    <div class="sub">MOVE VALUE. BUILD TOGETHER.</div>
+  </div>
+  <div class="status">● ONLINE</div>
 </header>
 
-<div class="card">
- <div class="muted">YOUR TOTAL TRAVIC BALANCE</div>
- <div class="amount" id="balance">0.00000000</div>
- <div class="coin">TRAVIC</div>
-</div>
+<!-- MINE TAB -->
+<main id="tab-mine" class="tab-page active">
 
-<div class="card">
- <div class="section">⛏️ Mining Center</div>
- <div class="muted">Mining status</div>
- <div class="small" id="status">Checking...</div>
- <div class="muted" id="progressText">Mining rate loading...</div>
- <div class="progress"><div class="bar" id="bar"></div></div>
-<div class="small" id="miningTimer">24:00:00</div>
- 
-<div class="muted" id="timerLabel">Time until next claim</div>
- <button id="mineButton">START MINING</button>
- <button class="secondary" id="claimButton">CLAIM TRAVIC</button>
-</div>
-
-<div class="grid">
- <div class="card">
-  <div class="muted">👥 REFERRALS</div>
-  <div class="small" id="referrals">0</div>
- </div>
- <div class="card">
-  <div class="muted">💳 WALLET</div>
-<div class="wallet" id="walletStatus">Not connected</div>
- </div>
-</div>
-
-<div class="card">
- <div class="section">💳 TRAVIC TON Wallet</div>
- <div class="muted" id="walletAddress">Connect your TON wallet to receive future TRAV withdrawals.</div>
- <div id="ton-connect"></div>
-
-
-<div class="card">
- <div class="section">📊 Account</div>
- <div class="muted">TRAVIC mining account</div>
- <div class="small" id="username">Telegram user</div>
- <div class="muted" id="userid"></div>
-</div>
-
-<div class="card">
-  <div class="section">🌍 TRAVIC Community</div>
-
-  <div class="muted">
-    Learn, connect and grow with the TRAVIC community.
+  <div class="card">
+    <div class="muted">YOUR TOTAL TRAVIC BALANCE</div>
+    <div class="amount" id="balance">0.00000000</div>
+    <div class="coin">TRAVIC</div>
   </div>
 
-  <button onclick="window.open('https://t.me/VictorUGCU','_blank')">
-    📢 Official Channel
-  </button>
+  <div class="card">
+    <div class="section">⛏️ Mining Center</div>
+    <div class="muted">Mining status</div>
+    <div class="small" id="status">Checking...</div>
+    <div class="muted" id="progressText">Mining rate loading...</div>
 
-  <button class="secondary"
-    onclick="window.open('https://t.me/+yuLKAiUhjFliOWJk','_blank')">
-    👥 Join Community Group
-  </button>
-</div>
+    <div class="progress">
+      <div class="bar" id="bar"></div>
+    </div>
+
+    <div class="small" id="miningTimer">24:00:00</div>
+    <div class="muted" id="timerLabel">Time until next claim</div>
+
+    <button id="mineButton">START MINING</button>
+    <button class="secondary" id="claimButton">CLAIM TRAVIC</button>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="muted">👥 REFERRALS</div>
+      <div class="small" id="referrals">0</div>
+    </div>
+
+    <div class="card">
+      <div class="muted">💳 WALLET</div>
+      <div class="wallet" id="walletStatus">Not connected</div>
+    </div>
+  </div>
+
+</main>
+
+<!-- TASKS TAB -->
+<section id="tab-tasks" class="tab-page">
+
+  <div class="card">
+    <div class="section">📋 TRAVIC Tasks</div>
+    <div class="muted">
+      Join our official community channels and stay updated
+      with TRAVIC Mining announcements.
+    </div>
+
+    <button onclick="window.open('https://t.me/VictorUGCU','_blank')">
+      📢 Official Telegram Channel
+    </button>
+
+    <button class="secondary"
+      onclick="window.open('https://t.me/+yuLKAiUhjFliOWJk','_blank')">
+      👥 Join Community Group
+    </button>
+  </div>
+
+  <div class="card">
+    <div class="section">🎯 More Tasks Coming</div>
+    <div class="muted">
+      New activities and reward tasks will appear here
+      when they are ready.
+    </div>
+  </div>
+
+</section>
+
+<!-- MINERS TAB -->
+<section id="tab-miners" class="tab-page">
+
+  <div class="card">
+    <div class="section">⛏️ TRAVIC Miners</div>
+    <div class="muted">Current base mining rate</div>
+    <div class="small">5 TRAV / hour</div>
+    <div class="muted">
+      Up to 120 TRAV per 24 hours at the base rate.
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="section">🚀 Miner Upgrades</div>
+    <div class="muted">
+      Mining upgrades and increased earning levels are planned.
+      They are not active yet.
+    </div>
+  </div>
+
+</section>
+
+<!-- FRIENDS TAB -->
+<section id="tab-friends" class="tab-page">
+
+  <div class="card">
+    <div class="section">👥 Invite Friends</div>
+    <div class="muted">Your current referrals</div>
+    <div class="small" id="friendsReferrals">0</div>
+    <div class="muted">
+      Invite friends to join the TRAVIC Mining community.
+      Referral rewards will appear here when enabled.
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="section">🤝 Grow Together</div>
+    <div class="muted">
+      Your personal referral link and reward tracking
+      will be added when the referral system is ready.
+    </div>
+  </div>
+
+</section>
+
+<!-- PROFILE TAB -->
+<section id="tab-profile" class="tab-page">
+
+  <div class="card">
+    <div class="section">👤 My Account</div>
+    <div class="muted">Telegram account</div>
+    <div class="small" id="username">Telegram user</div>
+    <div class="muted" id="userid"></div>
+  </div>
+
+  <div class="card">
+    <div class="section">💳 My TON Wallet</div>
+    <div class="wallet" id="walletStatusProfile">Not connected</div>
+    <div class="muted" id="walletAddress">
+      Connect your TON wallet to receive future TRAV withdrawals.
+    </div>
+    <div id="ton-connect"></div>
+  </div>
+
+  <div class="card">
+    <div class="section">💸 TRAVIC Withdrawals</div>
+    <div class="muted">
+      Withdrawals are planned to use your connected TON wallet
+      automatically.
+    </div>
+    <button class="secondary" id="withdrawButton">
+      WITHDRAW TRAVIC
+    </button>
+    <div class="muted">
+      Withdrawals are not active yet. Secure wallet verification,
+      payout infrastructure and TRAV token deployment are required.
+    </div>
+  </div>
+
+</section>
 
 <div class="footer">
- TRAVIC MINING • Official Mini App<br>
- Dashboard preview — live account integration pending.
+  TRAVIC MINING • Official Mini App
+  <br>
+  MOVE VALUE. BUILD TOGETHER.
 </div>
+
+<!-- BOTTOM NAVIGATION -->
+<nav class="bottom-nav">
+
+  <button class="nav-item active" onclick="showTab('mine', this)">
+    <span class="icon">⛏️</span>
+    <span>Mine</span>
+  </button>
+
+  <button class="nav-item" onclick="showTab('tasks', this)">
+    <span class="icon">📋</span>
+    <span>Tasks</span>
+  </button>
+
+  <button class="nav-item" onclick="showTab('miners', this)">
+    <span class="icon">⚒️</span>
+    <span>Miners</span>
+  </button>
+
+  <button class="nav-item" onclick="showTab('friends', this)">
+    <span class="icon">👥</span>
+    <span>Friends</span>
+  </button>
+
+  <button class="nav-item" onclick="showTab('profile', this)">
+    <span class="icon">👤</span>
+    <span>Profile</span>
+  </button>
+
+</nav>
 
 <script src="https://unpkg.com/@tonconnect/ui@latest/dist/tonconnect-ui.min.js"></script>
 
 <script>
 const tg = window.Telegram.WebApp;
- console.log("Telegram WebApp version:", tg.version);
+
+console.log("Telegram WebApp version:", tg.version);
 console.log("Telegram initData available:", Boolean(tg.initData));
+
 tg.ready();
 tg.expand();
 
 const API_BASE = "https://travic-mini-app.onrender.com";
+
 let timerInterval = null;
+let tonConnectUI = null;
+
+function showTab(name, button) {
+  document.querySelectorAll(".tab-page").forEach(page => {
+    page.classList.toggle(
+      "active",
+      page.id === "tab-" + name
+    );
+  });
+
+  document.querySelectorAll(".nav-item").forEach(item => {
+    item.classList.remove("active");
+  });
+
+  if (button) {
+    button.classList.add("active");
+  }
+
+  window.scrollTo(0, 0);
+}
 
 function setText(id, value) {
   const element = document.getElementById(id);
-  if (element) element.textContent = value;
+
+  if (element) {
+    element.textContent = value;
+  }
 }
 
 function setBar(value) {
   const bar = document.getElementById("bar");
-  if (bar) bar.style.width = value;
+
+  if (bar) {
+    bar.style.width = value;
+  }
 }
 
 const user = tg.initDataUnsafe?.user;
@@ -476,14 +600,18 @@ async function apiRequest(path, method = "GET") {
   const data = await response.json();
 
   if (!response.ok) {
-    throw new Error(data.detail || data.error || "Request failed.");
+    throw new Error(
+      data.detail || data.error || "Request failed."
+    );
   }
 
   return data;
 }
 
 function startClaimTimer(lastClaimAt) {
-  if (timerInterval) clearInterval(timerInterval);
+  if (timerInterval) {
+    clearInterval(timerInterval);
+  }
 
   const timer = document.getElementById("miningTimer");
   const label = document.getElementById("timerLabel");
@@ -505,7 +633,10 @@ function startClaimTimer(lastClaimAt) {
       Math.floor((Date.now() - claimTime) / 1000)
     );
 
-    const remaining = Math.max(0, maxSeconds - elapsed);
+    const remaining = Math.max(
+      0,
+      maxSeconds - elapsed
+    );
 
     const hours = Math.floor(remaining / 3600);
     const minutes = Math.floor((remaining % 3600) / 60);
@@ -520,7 +651,9 @@ function startClaimTimer(lastClaimAt) {
       ? "Time until next claim"
       : "Ready to claim TRAVIC";
 
-    setBar(Math.min(100, elapsed / maxSeconds * 100) + "%");
+    setBar(
+      Math.min(100, elapsed / maxSeconds * 100) + "%"
+    );
   }
 
   updateTimer();
@@ -531,9 +664,18 @@ async function loadAccount() {
   try {
     const data = await apiRequest("/api/me");
 
-    setText("balance", Number(data.user.balance).toFixed(8));
+    setText(
+      "balance",
+      Number(data.user.balance).toFixed(8)
+    );
+
     setText("referrals", data.user.referrals);
-    setText("status", data.mining.active ? "Mining Active" : "Not Mining");
+    setText("friendsReferrals", data.user.referrals);
+
+    setText(
+      "status",
+      data.mining.active ? "Mining Active" : "Not Mining"
+    );
 
     setText(
       "progressText",
@@ -547,7 +689,10 @@ async function loadAccount() {
         data.mining.last_claim_at || data.mining.started_at
       );
     } else {
-      if (timerInterval) clearInterval(timerInterval);
+      if (timerInterval) {
+        clearInterval(timerInterval);
+      }
+
       setText("miningTimer", "--:--:--");
       setText("timerLabel", "Start mining to begin");
       setBar("0%");
@@ -555,89 +700,114 @@ async function loadAccount() {
 
   } catch (error) {
     setText("status", "Error: " + error.message);
-    console.log(error);
+    console.log("TRAVIC account error:", error);
   }
 }
 
 const mineButton = document.getElementById("mineButton");
+
 if (mineButton) {
   mineButton.onclick = async () => {
     try {
+      mineButton.disabled = true;
+
       await apiRequest("/api/mining/start", "POST");
       await loadAccount();
+
       tg.showAlert("TRAVIC mining started!");
+
     } catch (error) {
       tg.showAlert(error.message);
+
+    } finally {
+      mineButton.disabled = false;
     }
   };
 }
 
 const claimButton = document.getElementById("claimButton");
+
 if (claimButton) {
   claimButton.onclick = async () => {
     try {
-      const data = await apiRequest("/api/mining/claim", "POST");
+      claimButton.disabled = true;
+
+      const data = await apiRequest(
+        "/api/mining/claim",
+        "POST"
+      );
+
       await loadAccount();
-      tg.showAlert(data.message || "TRAVIC claim processed.");
+
+      tg.showAlert(
+        data.message || "TRAVIC claim processed."
+      );
+
     } catch (error) {
       tg.showAlert(error.message);
+
+    } finally {
+      claimButton.disabled = false;
     }
   };
 }
 
-let tonConnectUI = null;
+const withdrawButton = document.getElementById("withdrawButton");
+
+if (withdrawButton) {
+  withdrawButton.onclick = () => {
+    tg.showAlert(
+      "TRAVIC withdrawals are not active yet. " +
+      "Your connected TON wallet will be used automatically " +
+      "when secure token payouts are launched."
+    );
+  };
+}
 
 try {
   tonConnectUI = new TON_CONNECT_UI.TonConnectUI({
-    manifestUrl: "https://travic-hub.github.io/travic-mini-app/tonconnect-manifest.json",
+    manifestUrl:
+      "https://travic-hub.github.io/travic-mini-app/tonconnect-manifest.json",
     buttonRootId: "ton-connect"
   });
 
   tonConnectUI.onStatusChange(wallet => {
-  const status = document.getElementById("walletStatus");
-  const address = document.getElementById("walletAddress");
+    const status = wallet ? "Connected" : "Not connected";
 
-  if (wallet) {
-    const walletAddress = wallet.account.address;
+    setText("walletStatus", status);
+    setText("walletStatusProfile", status);
 
-    if (status) {
-      status.textContent = "Connected";
-    }
+    if (wallet && wallet.account) {
+      const walletAddress = wallet.account.address;
 
-    if (address) {
-      address.textContent =
+      setText(
+        "walletAddress",
         walletAddress.slice(0, 8) + "..." +
-        walletAddress.slice(-6);
+        walletAddress.slice(-6)
+      );
+
+      console.log(
+        "TRAVIC wallet connected:",
+        walletAddress
+      );
+
+    } else {
+      setText(
+        "walletAddress",
+        "Connect your TON wallet to receive future TRAV withdrawals."
+      );
+
+      console.log("TRAVIC wallet disconnected");
     }
-
-    console.log("TRAVIC wallet connected:", walletAddress);
-
-  } else {
-    if (status) {
-      status.textContent = "Not connected";
-    }
-
-    if (address) {
-      address.textContent =
-        "Connect your TON wallet to receive future TRAV withdrawals.";
-    }
-
-    console.log("TRAVIC wallet disconnected");
-  }
-});
+  });
 
 } catch (error) {
   console.error("TON Connect error:", error);
 }
 
-  
-
-
 loadAccount();
 </script>
 
-
-
-
 </body>
 </html>
+
