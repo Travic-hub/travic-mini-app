@@ -105,7 +105,7 @@ button.secondary{background:#1c3851;border:1px solid #31536c}
  Dashboard preview — live account integration pending.
 </div>
 
-<
+
 <script>
 const tg = window.Telegram.WebApp;
 tg.ready();
@@ -160,9 +160,12 @@ async function loadAccount() {
       data.mining.active ? "Mining Active" : "Not Mining";
 
     document.getElementById("progressText").textContent =
-      data.mining.active
-        ? "Mining rate: 0.5 TRAVIC per hour"
-        : "Start mining to earn TRAVIC";
+  data.mining.active
+    ? "Mining rate: " + data.mining.rate + " TRAVIC per hour"
+    : "Start mining to earn TRAVIC";
+      
+        
+        
 
   } catch (error) {
     document.getElementById("status").textContent =
