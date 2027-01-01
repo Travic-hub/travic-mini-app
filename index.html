@@ -7,37 +7,44 @@
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <title>TRAVIC Mining</title>
 
+
 <style>
 * {
   box-sizing: border-box;
 }
 
 :root {
-  --navy: #07111f;
-  --panel: #101f32;
-  --panel-light: #172b42;
-  --gold: #e7bd65;
-  --gold-light: #ffe2a0;
+  --background: #080909;
+  --panel: #171a18;
+  --panel-light: #22251f;
+  --gold: #d6ad55;
+  --gold-light: #f4d486;
+  --green: #39d69a;
   --text: #ffffff;
-  --muted: #9aadc1;
-  --border: #34445a;
+  --muted: #b5b5ae;
+  --border: #403624;
+}
+
+html {
+  min-height: 100%;
+  background: var(--background);
 }
 
 body {
   margin: 0;
-  padding: 24px 18px 40px;
+  padding: 20px 15px 90px;
+  min-height: 100vh;
   background:
-    radial-gradient(ellipse at top, #182a40 0%, #07111f 58%);
+    radial-gradient(ellipse at top, #252016 0%, #10110f 38%, #080909 75%);
   color: var(--text);
   font-family: Arial, sans-serif;
-  min-height: 100vh;
 }
 
 header {
   display: flex;
   align-items: center;
-  gap: 13px;
-  margin: 0 auto 26px;
+  gap: 12px;
+  margin: 0 auto 23px;
   max-width: 1050px;
 }
 
@@ -45,20 +52,18 @@ header {
   width: 52px;
   height: 52px;
   flex-shrink: 0;
-  border-radius: 16px;
-  background: linear-gradient(135deg, #ffe5a1, #b98732);
-  color: #182031;
-  display: grid;
-  place-items: center;
-  font-size: 27px;
-  font-weight: bold;
-  box-shadow: 0 4px 20px #d6a64a30;
+  border-radius: 14px;
+  object-fit: contain;
+  background: #17130b;
+  border: 1px solid #80632e;
+  box-shadow: 0 0 18px #d6ad5525;
 }
 
 h1 {
   font-size: 21px;
   margin: 0;
   letter-spacing: 1px;
+  color: var(--gold-light);
 }
 
 .sub {
@@ -70,7 +75,7 @@ h1 {
 
 .status {
   margin-left: auto;
-  color: #55dfad;
+  color: var(--green);
   font-size: 11px;
   white-space: nowrap;
 }
@@ -78,12 +83,12 @@ h1 {
 .card {
   width: 100%;
   max-width: 1050px;
-  margin: 0 auto 17px;
-  background: linear-gradient(145deg, #172a40, #0e1b2d);
-  border: 1px solid var(--border);
-  border-radius: 20px;
+  margin: 0 auto 16px;
+  background: linear-gradient(145deg, #20231e, #141613);
+  border: 1px solid #403624;
+  border-radius: 19px;
   padding: 21px;
-  box-shadow: 0 8px 25px #00000025;
+  box-shadow: 0 8px 25px #00000055;
 }
 
 .muted {
@@ -98,6 +103,7 @@ h1 {
   margin: 13px 0 5px;
   color: var(--gold-light);
   overflow-wrap: anywhere;
+  text-shadow: 0 0 18px #d6ad5520;
 }
 
 .coin {
@@ -115,7 +121,7 @@ h1 {
 
 .progress {
   height: 10px;
-  background: #29394d;
+  background: #39362e;
   border-radius: 20px;
   overflow: hidden;
   margin: 15px 0;
@@ -124,7 +130,7 @@ h1 {
 .bar {
   height: 100%;
   width: 0%;
-  background: linear-gradient(90deg, #b98732, #ffe2a0);
+  background: linear-gradient(90deg, #a8792d, #f4d486);
   border-radius: 20px;
 }
 
@@ -132,10 +138,10 @@ button {
   width: 100%;
   min-height: 48px;
   padding: 14px 17px;
-  border: 1px solid #c99b49;
+  border: 1px solid #e3bd68;
   border-radius: 13px;
-  background: linear-gradient(110deg, #b98732, #f0ce80);
-  color: #172033;
+  background: linear-gradient(110deg, #a8792d, #f4d486);
+  color: #17130b;
   font-size: 14px;
   font-weight: bold;
   margin-top: 10px;
@@ -144,8 +150,8 @@ button {
 }
 
 button.secondary {
-  background: #1a2d43;
-  border: 1px solid #52637a;
+  background: #20231e;
+  border: 1px solid #806b42;
   color: var(--gold-light);
 }
 
@@ -171,9 +177,13 @@ button:active {
 }
 
 .wallet {
-  color: var(--gold-light);
+  color: var(--green);
   font-size: 13px;
   overflow-wrap: anywhere;
+}
+
+#walletStatus {
+  color: var(--green);
 }
 
 #ton-connect {
@@ -185,26 +195,83 @@ button:active {
   max-width: 1050px;
   margin: 25px auto 0;
   text-align: center;
-  color: #8194a9;
+  color: #92928a;
   font-size: 11px;
   line-height: 1.7;
+}
+
+/* Mining and active status */
+.active,
+.success,
+.online {
+  color: var(--green);
+}
+
+/* Horizontal bottom navigation - applies when its HTML is added */
+.bottom-nav {
+  position: fixed;
+  z-index: 1000;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: row;
+  justify-content: space-around;
+  align-items: center;
+  gap: 2px;
+  padding: 9px 4px calc(9px + env(safe-area-inset-bottom));
+  background: #10110f;
+  border-top: 1px solid #554324;
+  box-shadow: 0 -5px 20px #00000080;
+}
+
+.nav-item {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: #999991;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  padding: 5px 1px;
+  margin: 0;
+  min-height: 52px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.nav-item .icon {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.nav-item.active {
+  color: var(--gold-light);
+}
+
+.nav-item:active {
+  transform: scale(0.96);
 }
 
 /* Small phones */
 @media (max-width: 480px) {
   body {
-    padding: 17px 12px 30px;
+    padding: 16px 12px 90px;
   }
 
   header {
     gap: 10px;
-    margin-bottom: 20px;
+    margin-bottom: 19px;
   }
 
   .logo {
     width: 45px;
     height: 45px;
-    font-size: 23px;
   }
 
   h1 {
@@ -231,12 +298,20 @@ button:active {
   .small {
     font-size: 20px;
   }
+
+  .nav-item {
+    font-size: 9px;
+  }
+
+  .nav-item .icon {
+    font-size: 19px;
+  }
 }
 
 /* Medium phones and tablets */
 @media (min-width: 481px) and (max-width: 900px) {
   body {
-    padding: 25px 25px 40px;
+    padding: 24px 24px 95px;
   }
 
   .card {
@@ -251,7 +326,7 @@ button:active {
 /* Extra large screens and desktops */
 @media (min-width: 901px) {
   body {
-    padding: 35px 30px 50px;
+    padding: 32px 30px 100px;
   }
 
   .card {
@@ -262,11 +337,18 @@ button:active {
     gap: 18px;
   }
 
-  button {
-    max-width: 420px;
+  .bottom-nav {
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    max-width: 700px;
+    border: 1px solid #554324;
+    border-bottom: 0;
+    border-radius: 15px 15px 0 0;
   }
 }
 </style>
+
 
 </head>
 <body>
