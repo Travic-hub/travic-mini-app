@@ -124,8 +124,13 @@ def my_account(authorization: str = Header(None)):
                 "referrals": row["referrals"] or 0
             },
             "mining": {
-                "active": bool(row["mining_active"]),
-                "rate": MINING_RATE
+    "active": bool(row["mining_active"]),
+    "rate": MINING_RATE,
+    "started_at": row["mining_start"],
+    "last_claim_at": row["last_claim"] or row["mining_start"]
+            }
+                
+
             }
         }
 
