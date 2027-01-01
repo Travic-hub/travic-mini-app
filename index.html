@@ -169,9 +169,13 @@ async function loadAccount() {
         
 
   } catch (error) {
-    document.getElementById("status").textContent =
-      "Connection pending";
-    console.log(error.message);
+  document.getElementById("status").textContent =
+    "Error: " + error.message;
+  console.log(error);
+  }
+    
+      
+    
   }
 }
 
