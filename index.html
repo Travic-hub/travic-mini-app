@@ -129,6 +129,8 @@ button.secondary{background:#1c3851;border:1px solid #31536c}
 
 <script>
 const tg = window.Telegram.WebApp;
+ console.log("Telegram WebApp version:", tg.version);
+console.log("Telegram initData available:", Boolean(tg.initData));
 tg.ready();
 tg.expand();
 
