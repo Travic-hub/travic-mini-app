@@ -93,8 +93,8 @@ button.secondary{background:#1c3851;border:1px solid #31536c}
 <div class="card">
  <div class="section">💳 Keeper Wallet</div>
  <div class="muted">Connect your Keeper wallet in a future secure integration.</div>
- <button class="secondary" id="walletButton">WALLET COMING SOON</button>
-</div>
+ <div id="ton-connect"></div>
+
 
 <div class="card">
  <div class="section">📊 Account</div>
@@ -125,7 +125,7 @@ button.secondary{background:#1c3851;border:1px solid #31536c}
  Dashboard preview — live account integration pending.
 </div>
 
-
+<script src="https://unpkg.com/@tonconnect/ui@latest/dist/tonconnect-ui.min.js"></script>
 
 <script>
 const tg = window.Telegram.WebApp;
@@ -277,12 +277,28 @@ if (claimButton) {
   };
 }
 
-const walletButton = document.getElementById("walletButton");
-if (walletButton) {
-  walletButton.onclick = () => {
-    tg.showAlert("Keeper Wallet integration is coming later.");
-  };
+let tonConnectUI = null;
+
+try {
+  tonConnectUI = new TON_CONNECT_UI.TonConnectUI({
+    manifestUrl: "https://travic-hub.github.io/travic-mini-app/tonconnect-manifest.json",
+    buttonRootId: "ton-connect"
+  });
+
+  tonConnectUI.onStatusChange(wallet => {
+    if (wallet) {
+      console.log("TRAVIC wallet connected:", wallet.account.address);
+    } else {
+      console.log("TRAVIC wallet disconnected");
+    }
+  });
+
+} catch (error) {
+  console.error("TON Connect error:", error);
 }
+
+  
+
 
 loadAccount();
 </script>
