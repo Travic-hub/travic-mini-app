@@ -214,6 +214,23 @@ button:active {
   line-height: 1.7;
 }
 
+.withdraw-options {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 10px;
+}
+.withdraw-options button {
+  margin: 0;
+  padding: 11px 3px;
+  font-size: 12px;
+  min-width: 0;
+}
+.withdraw-options button.selected {
+  background: linear-gradient(135deg, #f1d38a, #b88735);
+  color: #17130a;
+  border-color: #f1d38a;
+}
 /* Five fixed horizontal navigation tabs */
 .bottom-nav {
   position: fixed;
@@ -501,18 +518,27 @@ button:active {
 
   <div class="card">
     <div class="section">💸 TRAVIC Withdrawals</div>
-    <div class="muted">
-      Submit a request to send your available TRAVIC mining balance
-      to your verified TON wallet. Minimum wallet holding: 1,000 TRAV.
+    <div class="muted">Your mining balance</div>
+    <div class="amount" id="withdrawBalance">0.00000000</div>
+    <div class="coin">TRAV available in your account</div>
+    <div class="muted" id="withdrawPending">Pending requests: 0.00000000 TRAV</div>
+    <div class="muted" id="withdrawAvailable">Available to request: 0.00000000 TRAV</div>
+    <div class="muted" style="margin-top:14px;">Choose how much of your available balance to request</div>
+    <div class="withdraw-options">
+      <button type="button" class="secondary withdraw-percent" data-percent="25">25%</button>
+      <button type="button" class="secondary withdraw-percent" data-percent="50">50%</button>
+      <button type="button" class="secondary withdraw-percent" data-percent="76">76%</button>
+      <button type="button" class="secondary withdraw-percent" data-percent="100">100%</button>
+      <button type="button" class="secondary withdraw-percent" data-percent="100">MAX</button>
     </div>
     <input id="withdrawAmount" type="number" inputmode="decimal"
-      min="0.00000001" step="0.00000001" placeholder="Amount of TRAV to withdraw"
+      min="0.00000001" step="0.00000001" placeholder="Selected TRAV amount"
       style="width:100%;margin-top:12px;padding:14px;border-radius:10px;background:#10110f;border:1px solid #806b42;color:#fff;font-size:16px;">
     <button class="secondary" id="withdrawButton">
       SUBMIT WITHDRAWAL REQUEST
     </button>
     <div class="muted" id="withdrawStatus">
-      Requests are recorded as pending. Tokens are not transferred automatically yet.
+      Select a percentage or enter an amount. Requests remain pending until securely processed; no tokens are transferred automatically yet.
     </div>
   </div>
 
@@ -700,6 +726,7 @@ async function loadAccount() {
 
     setText("referrals", data.user.referrals);
     setText("friendsReferrals", data.user.referrals);
+    await loadWithdrawalSummary();
 
     setText(
       "status",
@@ -780,6 +807,28 @@ if (claimButton) {
     }
   };
 }
+
+let withdrawalAvailable = 0;
+
+async function loadWithdrawalSummary() {
+  const summary = await apiRequest("/api/withdrawals/summary");
+  withdrawalAvailable = Number(summary.available || 0);
+  setText("withdrawBalance", Number(summary.balance || 0).toFixed(8));
+  setText("withdrawPending", "Pending requests: " + Number(summary.pending || 0).toFixed(8) + " TRAV");
+  setText("withdrawAvailable", "Available to request: " + withdrawalAvailable.toFixed(8) + " TRAV");
+  const input = document.getElementById("withdrawAmount");
+  if (input && document.activeElement !== input) input.value = "";
+}
+
+document.querySelectorAll(".withdraw-percent").forEach(button => {
+  button.addEventListener("click", () => {
+    const percent = Number(button.dataset.percent);
+    const amount = withdrawalAvailable * percent / 100;
+    document.getElementById("withdrawAmount").value = amount > 0 ? amount.toFixed(8) : "";
+    document.querySelectorAll(".withdraw-percent").forEach(item => item.classList.remove("selected"));
+    button.classList.add("selected");
+  });
+});
 
 const withdrawButton = document.getElementById("withdrawButton");
 
