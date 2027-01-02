@@ -265,6 +265,16 @@ button:active {
 .proof-copy strong { display:block;color:#fff;font-size:14px;margin-bottom:5px; }
 .proof-copy span { color:#aab6b0;font-size:11px;line-height:1.5; }
 .proof-link { color:#ffc107;text-decoration:none;font-size:21px;padding:5px; }
+.market-card {
+  border: 1px solid #4a3b20;
+  margin-bottom: 14px;
+}
+.contract-address {
+  overflow-wrap: anywhere;
+  font-size: 11px;
+  color: var(--gold-light);
+  padding: 9px 0;
+}
 .admin-withdrawals {
   border: 1px solid #8a6b2c;
   margin-bottom: 16px;
@@ -637,6 +647,15 @@ button:active {
     <div class="muted" style="margin-top:10px;">
       The connected TON wallet must hold at least 1,000 TRAV. This is separate from your mining rewards balance.
     </div>
+  </div>
+
+  <div class="card market-card">
+    <div class="section">🔄 Buy & Sell TRAV</div>
+    <div class="muted">TRAV is deployed on TON Mainnet. Trading becomes available after a TRAV/TON liquidity pool is created and funded. We will not show a live trading button until swaps can actually execute.</div>
+    <div class="muted" style="margin-top:10px;">Official TRAV contract:</div>
+    <div class="contract-address">EQCKxE-GKy0D1LqLh2ztE8AsxEnfWVkN6rJkixbjOfBtmTVp</div>
+    <a class="proof-link" href="https://app.ston.fi/pools" target="_blank" rel="noopener">Open STON.fi pools ↗</a>
+    <div class="muted" style="margin-top:8px;">The initial pool needs both TRAV and TON from the treasury wallet, with network fees paid in TON.</div>
   </div>
 
   <div class="card proof-card">
@@ -1036,23 +1055,19 @@ async function loadAdminWithdrawals() {
 }
 
 async function adminWithdrawalAction(id, action) {
-  const promptNote = action === "reject" ? prompt("Reason for rejecting this request (optional):") : "";
-  if (action === "reject" && promptNote === null) return;
   const message = action === "approve"
     ? "Approve this withdrawal for payout processing? No tokens are sent by this approval step."
     : "Reject this withdrawal request?";
   if (!confirm(message)) return;
   try {
-    const body = action === "reject" ? {note: promptNote || ""} : {};
+    const body = action === "reject" ? {note: "Rejected by TRAVIC administrator."} : {};
     const result = await apiRequest(
       "/api/admin/withdrawals/" + id + "/" + action,
       "POST",
       body
     );
     alert(result.message || ("Request " + action + "d."));
-    await loadAdminWithdrawals();
-    await loadWithdrawalHistory();
-    await loadWithdrawalSummary(false);
+    await loadAccount();
   } catch (error) {
     alert(error.message);
   }
