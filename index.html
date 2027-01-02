@@ -288,7 +288,19 @@ button:active {
 .history-bottom { margin-top:12px;color:#9aa0a6;font-size:11px; }
 .history-bottom strong { color:#fff;font-size:13px; }
 .history-empty { text-align:center;padding:18px 8px;color:#9aa0a6;font-size:12px; }
-.wallet-screen .wallet-account { margin-top:12px; }
+.wallet-screen .holder-balance {
+  margin: 14px 0;
+  padding: 14px;
+  border: 1px solid #3c3526;
+  border-radius: 12px;
+  background: #111210;
+}
+.holder-balance .small {
+  color: var(--gold-light);
+  font-weight: 700;
+  margin: 5px 0;
+}
+.wallet-account { margin-top:12px; }
 .withdraw-options {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -628,6 +640,12 @@ button:active {
     <div class="section">💳 Connected TON Wallet</div>
     <div class="wallet" id="walletStatusProfile">Not connected</div>
     <div class="muted" id="walletAddress">Connect and verify your TON Mainnet wallet.</div>
+    <div class="holder-balance">
+      <div class="muted">TRAV held in this wallet</div>
+      <div class="small" id="holderBalance">Checking on-chain balance…</div>
+      <div class="muted" id="holderTier">Mining tier: checking…</div>
+      <div class="muted" id="withdrawEligibility">Withdrawal eligibility: checking…</div>
+    </div>
     <div id="ton-connect"></div>
   </div>
 
@@ -821,7 +839,23 @@ async function loadAccount() {
 
     setText("referrals", data.user.referrals);
     setText("friendsReferrals", data.user.referrals);
-    await loadWithdrawalSummary();
+
+    const holder = data.wallet || {};
+    const hasHolderBalance = holder.balance_status === "verified" &&
+      holder.holder_balance !== null && holder.holder_balance !== undefined;
+    setText("holderBalance", hasHolderBalance
+      ? Number(holder.holder_balance).toLocaleString("en-US", {maximumFractionDigits: 4}) + " TRAV"
+      : holder.balance_status === "unavailable"
+        ? "On-chain balance temporarily unavailable"
+        : "Connect and verify your TON wallet");
+    setText("holderTier", "Mining tier: " + Number(data.mining.rate).toFixed(0) + " TRAV per hour");
+    setText("withdrawEligibility", holder.withdrawal_eligible
+      ? "Withdrawal eligibility: ✓ 1,000 TRAV holder requirement met"
+      : hasHolderBalance
+        ? "Withdrawal eligibility: requires 1,000 TRAV (current: " + Number(holder.holder_balance).toFixed(4) + ")"
+        : "Withdrawal eligibility: waiting for verified on-chain balance");
+
+    await loadWithdrawalSummary(holder.withdrawal_eligible === true);
     await loadWithdrawalHistory();
 
     setText(
@@ -906,7 +940,7 @@ if (claimButton) {
 
 let withdrawalAvailable = 0;
 
-async function loadWithdrawalSummary() {
+async function loadWithdrawalSummary(holderEligible = false) {
   const summary = await apiRequest("/api/withdrawals/summary");
   withdrawalAvailable = Number(summary.available || 0);
   setText("withdrawBalance", Number(summary.balance || 0).toFixed(8));
@@ -916,10 +950,11 @@ async function loadWithdrawalSummary() {
   if (input && document.activeElement !== input) input.value = "";
   const submit = document.getElementById("withdrawButton");
   if (submit) {
-    submit.disabled = !summary.wallet_verified || withdrawalAvailable <= 0;
+    submit.disabled = !summary.wallet_verified || !holderEligible || withdrawalAvailable <= 0;
     submit.classList.toggle("ready", !submit.disabled);
     submit.textContent = !summary.wallet_verified
       ? "CONNECT & VERIFY TON WALLET"
+      : !holderEligible ? "HOLD AT LEAST 1,000 TRAV"
       : withdrawalAvailable <= 0 ? "NO AVAILABLE BALANCE" : "SUBMIT WITHDRAWAL REQUEST";
   }
 }
