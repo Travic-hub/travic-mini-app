@@ -205,6 +205,16 @@ def prepare_wallet_tables():
             CREATE UNIQUE INDEX IF NOT EXISTS user_wallets_one_owner
             ON user_wallets (wallet_address)
         """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS withdrawal_admin_audit (
+                audit_id BIGSERIAL PRIMARY KEY,
+                withdrawal_id BIGINT NOT NULL,
+                admin_telegram_id BIGINT NOT NULL,
+                action TEXT NOT NULL,
+                note TEXT,
+                created_at DOUBLE PRECISION NOT NULL
+            )
+        """)
 
 @app.post("/api/ton-proof/payload")
 def create_ton_proof_payload(authorization: str = Header(None)):
@@ -412,7 +422,7 @@ def withdrawal_summary(authorization: str = Header(None)):
         pending = conn.execute("""
             SELECT COALESCE(SUM(amount), 0) AS total
             FROM withdrawals
-            WHERE user_id = %s AND LOWER(status) IN ('pending', 'processing')
+            WHERE user_id = %s AND LOWER(status) IN ('pending', 'approved', 'processing')
         """, (user_id,)).fetchone()
         total = Decimal(str(account["balance"] or 0))
         reserved = Decimal(str(pending["total"] or 0))
@@ -456,6 +466,119 @@ def withdrawal_history(authorization: str = Header(None)):
                 for row in rows
             ]
         }
+
+
+def get_admin_user(authorization):
+    user = authenticate(authorization)
+    configured = {
+        item.strip()
+        for item in os.environ.get("TRAVIC_ADMIN_IDS", "").split(",")
+        if item.strip()
+    }
+    if not configured:
+        raise HTTPException(
+            status_code=503,
+            detail="TRAVIC admin access has not been configured yet."
+        )
+    if str(user.get("id")) not in configured:
+        raise HTTPException(status_code=403, detail="Admin access required.")
+    return user
+
+
+@app.get("/api/admin/withdrawals")
+def admin_withdrawal_queue(authorization: str = Header(None)):
+    get_admin_user(authorization)
+    with get_db() as conn:
+        rows = conn.execute("""
+            SELECT w.withdrawal_id, w.user_id, u.username, w.amount,
+                   w.wallet, w.status, w.created_at
+            FROM withdrawals w
+            LEFT JOIN users u ON u.user_id = w.user_id
+            WHERE LOWER(w.status) IN ('pending', 'approved', 'processing')
+            ORDER BY w.created_at ASC
+            LIMIT 100
+        """).fetchall()
+        return {
+            "count": len(rows),
+            "requests": [
+                {
+                    "withdrawal_id": int(row["withdrawal_id"]),
+                    "user_id": int(row["user_id"]),
+                    "username": row["username"],
+                    "amount": float(row["amount"] or 0),
+                    "wallet": row["wallet"],
+                    "status": str(row["status"] or "pending").lower(),
+                    "created_at": float(row["created_at"] or 0)
+                }
+                for row in rows
+            ]
+        }
+
+
+@app.post("/api/admin/withdrawals/{withdrawal_id}/approve")
+def admin_approve_withdrawal(
+    withdrawal_id: int,
+    authorization: str = Header(None)
+):
+    admin = get_admin_user(authorization)
+    with get_db() as conn:
+        row = conn.execute("""
+            SELECT withdrawal_id, status
+            FROM withdrawals
+            WHERE withdrawal_id = %s
+            FOR UPDATE
+        """, (withdrawal_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Withdrawal request not found.")
+        status = str(row["status"] or "").lower()
+        if status != "pending":
+            raise HTTPException(status_code=409, detail=f"Request is already {status}.")
+        conn.execute("""
+            UPDATE withdrawals SET status = 'approved'
+            WHERE withdrawal_id = %s AND LOWER(status) = 'pending'
+        """, (withdrawal_id,))
+        conn.execute("""
+            INSERT INTO withdrawal_admin_audit
+            (withdrawal_id, admin_telegram_id, action, note, created_at)
+            VALUES (%s, %s, 'approved', %s, %s)
+        """, (withdrawal_id, int(admin["id"]), "Approved; payout not yet broadcast.", time.time()))
+    return {
+        "withdrawal_id": withdrawal_id,
+        "status": "approved",
+        "message": "Approved for payout processing. Tokens have not been sent yet."
+    }
+
+
+@app.post("/api/admin/withdrawals/{withdrawal_id}/reject")
+def admin_reject_withdrawal(
+    withdrawal_id: int,
+    body: dict = Body(default={}),
+    authorization: str = Header(None)
+):
+    admin = get_admin_user(authorization)
+    note = str(body.get("note", "")).strip()[:500]
+    with get_db() as conn:
+        row = conn.execute("""
+            SELECT withdrawal_id, status
+            FROM withdrawals
+            WHERE withdrawal_id = %s
+            FOR UPDATE
+        """, (withdrawal_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Withdrawal request not found.")
+        status = str(row["status"] or "").lower()
+        if status != "pending":
+            raise HTTPException(status_code=409, detail=f"Request is already {status}.")
+        conn.execute("""
+            UPDATE withdrawals SET status = 'rejected'
+            WHERE withdrawal_id = %s AND LOWER(status) = 'pending'
+        """, (withdrawal_id,))
+        conn.execute("""
+            INSERT INTO withdrawal_admin_audit
+            (withdrawal_id, admin_telegram_id, action, note, created_at)
+            VALUES (%s, %s, 'rejected', %s, %s)
+        """, (withdrawal_id, int(admin["id"]), note or None, time.time()))
+    return {"withdrawal_id": withdrawal_id, "status": "rejected"}
 
 
 @app.post("/api/withdrawals/request")
