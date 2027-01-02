@@ -265,6 +265,26 @@ button:active {
 .proof-copy strong { display:block;color:#fff;font-size:14px;margin-bottom:5px; }
 .proof-copy span { color:#aab6b0;font-size:11px;line-height:1.5; }
 .proof-link { color:#ffc107;text-decoration:none;font-size:21px;padding:5px; }
+.admin-withdrawals {
+  border: 1px solid #8a6b2c;
+  margin-bottom: 16px;
+}
+.admin-request {
+  padding: 13px 0;
+  border-top: 1px solid #34312a;
+}
+.admin-request strong { color: var(--gold-light); }
+.admin-request .admin-address {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: 11px;
+  color: #a9aaa5;
+  margin: 6px 0;
+}
+.admin-actions { display:flex; gap:8px; margin-top:9px; }
+.admin-actions button { flex:1; min-width:0; }
+.admin-actions .approve { background:#b58b38; color:#080909; }
+.admin-actions .reject { background:#352323; color:#f2b6a9; }
 .history-title {
   display:flex;justify-content:space-between;align-items:center;
   color:#fff;font-size:16px;font-weight:700;margin:4px 2px 12px;
@@ -628,6 +648,12 @@ button:active {
     <a class="proof-link" href="https://tonviewer.com/EQCKxE-GKy0D1LqLh2ztE8AsxEnfWVkN6rJkixbjOfBtmTVp" target="_blank" rel="noopener">↗</a>
   </div>
 
+  <div class="card admin-withdrawals" id="adminWithdrawalsCard" style="display:none;">
+    <div class="section">🛡️ TRAVIC Admin — Withdrawal Requests</div>
+    <div class="muted">Review requests below. Approval reserves the balance; it does not claim a token transfer has happened.</div>
+    <div id="adminWithdrawalList"><div class="history-empty">Checking admin access…</div></div>
+  </div>
+
   <div class="history-title">
     <span>◷ Withdrawal History</span>
     <span id="withdrawHistoryCount">(0)</span>
@@ -862,6 +888,7 @@ async function loadAccount() {
       console.log("TRAVIC withdrawal summary:", withdrawError);
     }
     await loadWithdrawalHistory();
+    await loadAdminWithdrawals();
 
     setText(
       "status",
@@ -964,6 +991,72 @@ async function loadWithdrawalSummary(holderEligible = false) {
   }
 }
 
+
+function escapeAdminText(value) {
+  return String(value ?? "").replace(/[&<>"']/g, ch => ({
+    "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
+  }[ch]));
+}
+
+async function loadAdminWithdrawals() {
+  const card = document.getElementById("adminWithdrawalsCard");
+  const list = document.getElementById("adminWithdrawalList");
+  if (!card || !list) return;
+  try {
+    const data = await apiRequest("/api/admin/withdrawals");
+    card.style.display = "block";
+    if (!Array.isArray(data.requests) || data.requests.length === 0) {
+      list.innerHTML = '<div class="history-empty">No requests waiting for admin review.</div>';
+      return;
+    }
+    list.innerHTML = data.requests.map(item => {
+      const id = Number(item.withdrawal_id);
+      const status = String(item.status || "pending").toLowerCase();
+      const date = item.created_at
+        ? new Date(Number(item.created_at) * 1000).toLocaleString("en-UG")
+        : "Date unavailable";
+      const actions = status === "pending"
+        ? '<div class="admin-actions">' +
+          '<button class="approve" onclick="adminWithdrawalAction(' + id + ', \'approve\')">APPROVE</button>' +
+          '<button class="reject" onclick="adminWithdrawalAction(' + id + ', \'reject\')">REJECT</button></div>'
+        : '<div class="muted">Approved — awaiting secure on-chain payout.</div>';
+      return '<div class="admin-request">' +
+        '<strong>#W-' + String(id).padStart(6,"0") + ' · ' +
+        Number(item.amount || 0).toFixed(8) + ' TRAV</strong>' +
+        '<div class="muted">User: ' + escapeAdminText(item.username || item.user_id) +
+        ' · ' + date + '</div>' +
+        '<span class="admin-address">Destination: ' + escapeAdminText(item.wallet) + '</span>' +
+        '<div class="muted">Status: ' + escapeAdminText(status.toUpperCase()) + '</div>' +
+        actions + '</div>';
+    }).join("");
+  } catch (error) {
+    card.style.display = "none";
+    console.log("TRAVIC admin queue:", error.message);
+  }
+}
+
+async function adminWithdrawalAction(id, action) {
+  const promptNote = action === "reject" ? prompt("Reason for rejecting this request (optional):") : "";
+  if (action === "reject" && promptNote === null) return;
+  const message = action === "approve"
+    ? "Approve this withdrawal for payout processing? No tokens are sent by this approval step."
+    : "Reject this withdrawal request?";
+  if (!confirm(message)) return;
+  try {
+    const body = action === "reject" ? {note: promptNote || ""} : {};
+    const result = await apiRequest(
+      "/api/admin/withdrawals/" + id + "/" + action,
+      "POST",
+      body
+    );
+    alert(result.message || ("Request " + action + "d."));
+    await loadAdminWithdrawals();
+    await loadWithdrawalHistory();
+    await loadWithdrawalSummary(false);
+  } catch (error) {
+    alert(error.message);
+  }
+}
 
 async function loadWithdrawalHistory() {
   const container = document.getElementById("withdrawHistory");
