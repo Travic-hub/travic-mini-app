@@ -149,23 +149,22 @@ def normalize_ton_address(value):
     return f"{workchain}:{decoded[2:34].hex()}"
 
 
-def get_chain_balance(wallet_address):
-    if not TONCENTER_API_KEY:
-        raise RuntimeError("TONCENTER_API_KEY is not configured")
-
-    # TON Center may return raw addresses even when the wallet was linked
-    # using a friendly UQ/EQ address. Compare both in canonical raw form.
+def _read_trav_balance_toncenter(wallet_address):
     owner_raw = normalize_ton_address(wallet_address)
     jetton_raw = normalize_ton_address(TRAV_JETTON_MASTER)
     query = urllib.parse.urlencode({
         "owner_address": owner_raw,
-        "jetton_address": jetton_raw
+        "jetton_address": jetton_raw,
+        "limit": 100
     })
+    headers = {}
+    if TONCENTER_API_KEY:
+        headers["X-API-Key"] = TONCENTER_API_KEY
     request = urllib.request.Request(
         "https://toncenter.com/api/v3/jetton/wallets?" + query,
-        headers={"X-API-Key": TONCENTER_API_KEY}
+        headers=headers
     )
-    with urllib.request.urlopen(request, timeout=15) as response:
+    with urllib.request.urlopen(request, timeout=12) as response:
         data = json.loads(response.read().decode())
 
     for item in data.get("jetton_wallets", []):
@@ -176,8 +175,48 @@ def get_chain_balance(wallet_address):
             continue
         if item_owner == owner_raw and item_jetton == jetton_raw:
             return int(item["balance"]) / 1_000_000_000
-
     return 0.0
+
+
+def _read_trav_balance_tonapi(wallet_address):
+    # Independent read-only fallback in case TON Center is rate-limited
+    # or its configured API key is rejected.
+    account = urllib.parse.quote(str(wallet_address).strip(), safe="")
+    headers = {"Accept": "application/json"}
+    tonapi_key = os.environ.get("TONAPI_API_KEY", "").strip()
+    if tonapi_key:
+        headers["Authorization"] = "Bearer " + tonapi_key
+    request = urllib.request.Request(
+        "https://tonapi.io/v2/accounts/" + account + "/jettons",
+        headers=headers
+    )
+    with urllib.request.urlopen(request, timeout=12) as response:
+        data = json.loads(response.read().decode())
+
+    expected_master = normalize_ton_address(TRAV_JETTON_MASTER)
+    for item in data.get("balances", []):
+        jetton = item.get("jetton") or {}
+        candidate = item.get("jetton_address") or jetton.get("address")
+        try:
+            if normalize_ton_address(candidate) != expected_master:
+                continue
+            return int(item.get("balance", "0")) / 1_000_000_000
+        except Exception:
+            continue
+    return 0.0
+
+
+def get_chain_balance(wallet_address):
+    errors = []
+    try:
+        return _read_trav_balance_toncenter(wallet_address)
+    except Exception as exc:
+        errors.append(type(exc).__name__)
+    try:
+        return _read_trav_balance_tonapi(wallet_address)
+    except Exception as exc:
+        errors.append(type(exc).__name__)
+    raise RuntimeError("TON balance providers unavailable: " + ", ".join(errors))
 
 def current_mining_rate(conn, user_id):
     wallet = get_verified_wallet(conn, user_id)
