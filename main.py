@@ -107,6 +107,91 @@ def verify_membership(user_id, chat_id):
 
     except Exception:
         return False
+        
+@app.post("/api/tasks/claim")
+def claim_task(
+    task_key: str,
+    authorization: str = Header(None)
+):
+    user = authenticate(authorization)
+    user_id = int(user["id"])
+    now = time.time()
+
+    if task_key == "channel":
+        chat_id = CHANNEL_CHAT_ID
+        reward = CHANNEL_REWARD
+        task_name = "Official channel membership"
+
+    elif task_key == "group":
+        chat_id = GROUP_CHAT_ID
+        reward = GROUP_REWARD
+        task_name = "Community group membership"
+
+    else:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid community task."
+        )
+
+    if not verify_membership(user_id, chat_id):
+        raise HTTPException(
+            status_code=403,
+            detail="Join the Telegram channel or group first."
+        )
+
+    with get_db() as conn:
+        conn.execute("""
+            INSERT INTO users
+            (user_id, username, balance, referrals, mining_active, created_at)
+            VALUES (%s, %s, 0, 0, 0, %s)
+            ON CONFLICT (user_id) DO NOTHING
+        """, (user_id, user.get("username"), now))
+
+        claimed = conn.execute("""
+            INSERT INTO task_claims
+            (telegram_user_id, task_key, reward_amount, claimed_at)
+            VALUES (%s, %s, %s, %s)
+            ON CONFLICT (telegram_user_id, task_key) DO NOTHING
+            RETURNING id
+        """, (user_id, task_key, reward, now)).fetchone()
+
+        if claimed is None:
+            raise HTTPException(
+                status_code=409,
+                detail="You have already claimed this reward."
+            )
+
+        conn.execute("""
+            UPDATE users
+            SET balance = COALESCE(balance, 0) + %s
+            WHERE user_id = %s
+        """, (reward, user_id))
+
+        conn.execute("""
+            LOCK TABLE transactions IN EXCLUSIVE MODE
+        """)
+
+        next_id = conn.execute("""
+            SELECT COALESCE(MAX(transaction_id), 0) + 1 AS next_id
+            FROM transactions
+        """).fetchone()["next_id"]
+
+        conn.execute("""
+            INSERT INTO transactions
+            (transaction_id, user_id, transaction_type,
+             amount, description, created_at)
+            VALUES (%s, %s, 'task', %s, %s, %s)
+        """, (
+            next_id, user_id, reward,
+            task_name, now
+        ))
+
+        return {
+            "message": f"Successfully claimed {reward} TRAVIC.",
+            "task": task_key,
+            "amount": reward
+        }
+
 
 
 @app.get("/health")
