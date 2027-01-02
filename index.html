@@ -214,6 +214,81 @@ button:active {
   line-height: 1.7;
 }
 
+
+/* Dedicated TRAVIC Wallet screen */
+.wallet-screen .card {
+  background: linear-gradient(145deg, #191f26, #11161c);
+  border-color: #303944;
+}
+.wallet-heading {
+  display:flex; align-items:center; justify-content:space-between;
+  gap:10px; margin-bottom:13px;
+}
+.wallet-heading .section { margin:0; color:#fff; }
+.wallet-minimum { color:#aeb7c1; font-size:11px; text-align:right; }
+.wallet-amount-box {
+  display:flex; align-items:center; justify-content:space-between;
+  gap:12px; background:#0b0f14; border:1px solid #303944;
+  border-radius:14px; padding:14px 15px; margin:12px 0;
+}
+.wallet-amount-box input {
+  width:100%; min-width:0; border:0; outline:0; background:transparent;
+  color:#fff; font-size:27px; font-weight:800;
+}
+.wallet-amount-box span { color:#ffbd35; font-weight:800; letter-spacing:1px; }
+.wallet-screen .withdraw-options button {
+  background:#202832; border-color:#39434f; color:#c4cbd2;
+  border-radius:999px; min-height:40px;
+}
+.wallet-screen .withdraw-options button.selected {
+  background:#2a2110; color:#ffc107; border:1px solid #ffb300;
+  box-shadow:0 0 13px #ffb30030;
+}
+.wallet-screen #withdrawButton {
+  background:#2a2e35; border-color:#3b414a; color:#9aa0a6;
+  box-shadow:none;
+}
+.wallet-screen #withdrawButton.ready {
+  background:linear-gradient(110deg,#b77b17,#ffc107);
+  border-color:#ffc107; color:#17130b;
+}
+.proof-card {
+  display:flex; align-items:center; gap:12px;
+  background:linear-gradient(130deg,#10251d,#111a18);
+  border:1px solid #176b43; box-shadow:0 0 18px #00c85318;
+}
+.proof-icon {
+  width:43px;height:43px;flex:0 0 43px;border-radius:12px;
+  display:grid;place-items:center;background:#123d2a;color:#35df82;font-size:22px;
+}
+.proof-copy { flex:1; min-width:0; }
+.proof-copy strong { display:block;color:#fff;font-size:14px;margin-bottom:5px; }
+.proof-copy span { color:#aab6b0;font-size:11px;line-height:1.5; }
+.proof-link { color:#ffc107;text-decoration:none;font-size:21px;padding:5px; }
+.history-title {
+  display:flex;justify-content:space-between;align-items:center;
+  color:#fff;font-size:16px;font-weight:700;margin:4px 2px 12px;
+}
+.history-title span:last-child { color:#ffb300; }
+.history-item {
+  background:#151a20;border:1px solid #303944;border-radius:14px;
+  padding:14px;margin-bottom:10px;
+}
+.history-top,.history-bottom {
+  display:flex;justify-content:space-between;align-items:center;gap:10px;
+}
+.history-id { color:#fff;font-weight:700;font-size:13px; }
+.history-status {
+  border-radius:20px;padding:5px 9px;font-size:10px;
+  text-transform:uppercase;font-weight:700;background:#282e35;color:#c3cbd2;
+}
+.history-status.completed { background:#103b27;color:#42df83; }
+.history-status.pending,.history-status.processing { background:#3b2c12;color:#ffd16b; }
+.history-status.rejected,.history-status.failed { background:#401b1b;color:#ff8585; }
+.history-bottom { margin-top:12px;color:#9aa0a6;font-size:11px; }
+.history-bottom strong { color:#fff;font-size:13px; }
+.history-empty { text-align:center;padding:18px 8px;color:#9aa0a6;font-size:12px; }
+.wallet-screen .wallet-account { margin-top:12px; }
 .withdraw-options {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -497,33 +572,23 @@ button:active {
 
 </section>
 
-<!-- PROFILE TAB -->
-<section id="tab-profile" class="tab-page">
+<!-- WALLET TAB -->
+<section id="tab-profile" class="tab-page wallet-screen">
 
   <div class="card">
-    <div class="section">👤 My Account</div>
-    <div class="muted">Telegram account</div>
-    <div class="small" id="username">Telegram user</div>
-    <div class="muted" id="userid"></div>
-  </div>
-
-  <div class="card">
-    <div class="section">💳 My TON Wallet</div>
-    <div class="wallet" id="walletStatusProfile">Not connected</div>
-    <div class="muted" id="walletAddress">
-      Connect your TON wallet to receive future TRAV withdrawals.
+    <div class="wallet-heading">
+      <div class="section">Amount to Withdraw</div>
+      <div class="wallet-minimum">Wallet holding requirement<br><strong>1,000 TRAV</strong></div>
     </div>
-    <div id="ton-connect"></div>
-  </div>
-
-  <div class="card">
-    <div class="section">💸 TRAVIC Withdrawals</div>
-    <div class="muted">Your mining balance</div>
-    <div class="amount" id="withdrawBalance">0.00000000</div>
-    <div class="coin">TRAV available in your account</div>
+    <div class="muted">Your mining rewards balance</div>
+    <div class="wallet-amount-box">
+      <input id="withdrawAmount" type="number" inputmode="decimal"
+        min="0.00000001" step="0.00000001" placeholder="0.00000000">
+      <span>TRAV</span>
+    </div>
     <div class="muted" id="withdrawPending">Pending requests: 0.00000000 TRAV</div>
     <div class="muted" id="withdrawAvailable">Available to request: 0.00000000 TRAV</div>
-    <div class="muted" style="margin-top:14px;">Choose how much of your available balance to request</div>
+    <div class="muted" style="margin-top:13px;">Quick amount</div>
     <div class="withdraw-options">
       <button type="button" class="secondary withdraw-percent" data-percent="25">25%</button>
       <button type="button" class="secondary withdraw-percent" data-percent="50">50%</button>
@@ -531,15 +596,43 @@ button:active {
       <button type="button" class="secondary withdraw-percent" data-percent="100">100%</button>
       <button type="button" class="secondary withdraw-percent" data-percent="100">MAX</button>
     </div>
-    <input id="withdrawAmount" type="number" inputmode="decimal"
-      min="0.00000001" step="0.00000001" placeholder="Selected TRAV amount"
-      style="width:100%;margin-top:12px;padding:14px;border-radius:10px;background:#10110f;border:1px solid #806b42;color:#fff;font-size:16px;">
-    <button class="secondary" id="withdrawButton">
-      SUBMIT WITHDRAWAL REQUEST
-    </button>
+    <button class="secondary" id="withdrawButton" disabled>CHECKING WALLET & BALANCE…</button>
     <div class="muted" id="withdrawStatus">
-      Select a percentage or enter an amount. Requests remain pending until securely processed; no tokens are transferred automatically yet.
+      Withdrawal requests are reserved for review. No tokens are transferred automatically yet.
     </div>
+    <div class="muted" style="margin-top:10px;">
+      The connected TON wallet must hold at least 1,000 TRAV. This is separate from your mining rewards balance.
+    </div>
+  </div>
+
+  <div class="card proof-card">
+    <div class="proof-icon">✓</div>
+    <div class="proof-copy">
+      <strong>TRAV On-chain Token</strong>
+      <span>View the TRAV token contract on TON Mainnet in Tonviewer.</span>
+    </div>
+    <a class="proof-link" href="https://tonviewer.com/EQCKxE-GKy0D1LqLh2ztE8AsxEnfWVkN6rJkixbjOfBtmTVp" target="_blank" rel="noopener">↗</a>
+  </div>
+
+  <div class="history-title">
+    <span>◷ Withdrawal History</span>
+    <span id="withdrawHistoryCount">(0)</span>
+  </div>
+  <div id="withdrawHistory">
+    <div class="history-empty">Loading withdrawal history…</div>
+  </div>
+
+  <div class="card wallet-account">
+    <div class="section">💳 Connected TON Wallet</div>
+    <div class="wallet" id="walletStatusProfile">Not connected</div>
+    <div class="muted" id="walletAddress">Connect and verify your TON Mainnet wallet.</div>
+    <div id="ton-connect"></div>
+  </div>
+
+  <div class="card">
+    <div class="section">👤 My Account</div>
+    <div class="small" id="username">Telegram user</div>
+    <div class="muted" id="userid"></div>
   </div>
 
 </section>
@@ -575,7 +668,7 @@ button:active {
 
   <button class="nav-item" onclick="showTab('profile', this)">
     <span class="icon">👤</span>
-    <span>Profile</span>
+    <span>Wallet</span>
   </button>
 
 </nav>
@@ -727,6 +820,7 @@ async function loadAccount() {
     setText("referrals", data.user.referrals);
     setText("friendsReferrals", data.user.referrals);
     await loadWithdrawalSummary();
+    await loadWithdrawalHistory();
 
     setText(
       "status",
@@ -818,6 +912,47 @@ async function loadWithdrawalSummary() {
   setText("withdrawAvailable", "Available to request: " + withdrawalAvailable.toFixed(8) + " TRAV");
   const input = document.getElementById("withdrawAmount");
   if (input && document.activeElement !== input) input.value = "";
+  const submit = document.getElementById("withdrawButton");
+  if (submit) {
+    submit.disabled = !summary.wallet_verified || withdrawalAvailable <= 0;
+    submit.classList.toggle("ready", !submit.disabled);
+    submit.textContent = !summary.wallet_verified
+      ? "CONNECT & VERIFY TON WALLET"
+      : withdrawalAvailable <= 0 ? "NO AVAILABLE BALANCE" : "SUBMIT WITHDRAWAL REQUEST";
+  }
+}
+
+
+async function loadWithdrawalHistory() {
+  const container = document.getElementById("withdrawHistory");
+  if (!container) return;
+  try {
+    const data = await apiRequest("/api/withdrawals/history");
+    setText("withdrawHistoryCount", "(" + Number(data.count || 0) + ")");
+    if (!Array.isArray(data.history) || data.history.length === 0) {
+      container.innerHTML = '<div class="history-empty">No withdrawal requests yet.</div>';
+      return;
+    }
+    container.innerHTML = data.history.map(item => {
+      const status = String(item.status || "pending").toLowerCase();
+      const label = status.charAt(0).toUpperCase() + status.slice(1);
+      const date = item.created_at
+        ? new Date(Number(item.created_at) * 1000).toLocaleString("en-UG", {
+            month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", hour12:true
+          })
+        : "Date unavailable";
+      return '<div class="history-item">' +
+        '<div class="history-top"><span class="history-id">#W-' +
+        String(item.withdrawal_id).padStart(6,"0") +
+        '</span><span class="history-status ' + status + '">' + label + '</span></div>' +
+        '<div class="history-bottom"><span>' + date +
+        '</span><strong>' + Number(item.amount || 0).toFixed(8) + ' TRAV</strong></div>' +
+        '</div>';
+    }).join("");
+  } catch (error) {
+    container.innerHTML = '<div class="history-empty">Withdrawal history is temporarily unavailable.</div>';
+    console.log("TRAVIC withdrawal history:", error);
+  }
 }
 
 document.querySelectorAll(".withdraw-percent").forEach(button => {
