@@ -621,25 +621,36 @@ button:active {
 
 <!-- FRIENDS TAB -->
 <section id="tab-friends" class="tab-page">
-
   <div class="card">
-    <div class="section">👥 Invite Friends</div>
-    <div class="muted">Your current referrals</div>
+    <div class="section">👥 INVITE FRIENDS & EARN</div>
+    <div class="muted">Your successful referrals</div>
     <div class="small" id="friendsReferrals">0</div>
-    <div class="muted">
-      Invite friends to join the TRAVIC Mining community.
-      Referral rewards will appear here when enabled.
-    </div>
+    <div class="muted">Share your personal link. Friends who join through it are permanently connected to your account.</div>
+  </div>
+
+  <div class="card trade-card">
+    <div class="section">💛 YOUR REFERRAL COMMISSION</div>
+    <div class="small" style="color:#d6ad52">5% OF EVERY MINING CLAIM</div>
+    <div class="muted">Earn an automatic 5% TRAV commission whenever a referred friend successfully claims mining rewards. Your friend's own reward is not reduced.</div>
+    <div class="muted">Total referral earnings</div>
+    <div class="small" id="referralEarned">0.00000000 TRAV</div>
+    <div class="muted" id="referralEvents">0 commission payments</div>
   </div>
 
   <div class="card">
-    <div class="section">🤝 Grow Together</div>
-    <div class="muted">
-      Your personal referral link and reward tracking
-      will be added when the referral system is ready.
-    </div>
+    <div class="section">🔗 YOUR PERSONAL INVITE LINK</div>
+    <div class="trade-contract" id="referralLink">Loading your referral link...</div>
+    <button type="button" onclick="copyReferralLink()">COPY INVITE LINK</button>
+    <button type="button" class="secondary" onclick="shareReferralLink()">SHARE WITH FRIENDS</button>
+    <div class="muted" id="referralStatus" aria-live="polite"></div>
   </div>
-
+  <div class="card">
+    <div class="section">HOW IT WORKS</div>
+    <div class="muted">1. Share your invite link with a friend.</div>
+    <div class="muted">2. Your friend opens TRAVIC Mining using your link and registers.</div>
+    <div class="muted">3. Each time they claim mining rewards, you receive 5% in your TRAVIC balance.</div>
+    <div class="muted">Self-referrals and duplicate registrations do not qualify. Referral commissions apply to successful mining claims, not community-task rewards.</div>
+  </div>
 </section>
 
 <!-- TRADE TAB -->
@@ -961,8 +972,71 @@ function startClaimTimer(lastClaimAt) {
   timerInterval = setInterval(updateTimer, 1000);
 }
 
+async function loadReferralSummary() {
+  try {
+    const data = await apiRequest("/api/referrals/summary");
+    setText("friendsReferrals", data.referrals || 0);
+    setText("referrals", data.referrals || 0);
+    setText("referralEarned", Number(data.earned || 0).toFixed(8) + " TRAV");
+    setText("referralEvents", (data.reward_events || 0) + " commission payments");
+    const link = document.getElementById("referralLink");
+    if (link) link.textContent = data.referral_link || "Referral link unavailable";
+    window.travicReferralLink = data.referral_link || "";
+  } catch (error) {
+    setText("referralLink", "Referral link is temporarily unavailable. Refresh to try again.");
+    console.log("TRAVIC referral summary:", error);
+  }
+}
+
+async function copyReferralLink() {
+  const link = window.travicReferralLink || "";
+  const status = document.getElementById("referralStatus");
+  if (!link) {
+    if (status) status.textContent = "Your invite link is not ready yet.";
+    return;
+  }
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(link);
+    } else {
+      const field = document.createElement("textarea");
+      field.value = link;
+      field.style.position = "fixed";
+      field.style.opacity = "0";
+      document.body.appendChild(field);
+      field.select();
+      const copied = document.execCommand("copy");
+      field.remove();
+      if (!copied) throw new Error("Copy unavailable");
+    }
+    if (status) status.textContent = "✓ Invite link copied. Share it with your friends!";
+  } catch (error) {
+    if (status) status.textContent = "Copy unavailable. Select the link above and copy it.";
+  }
+}
+
+function shareReferralLink() {
+  const link = window.travicReferralLink || "";
+  if (!link) {
+    setText("referralStatus", "Your invite link is not ready yet.");
+    return;
+  }
+  const shareUrl = "https://t.me/share/url?url=" + encodeURIComponent(link) +
+    "&text=" + encodeURIComponent("Join me on TRAVIC Mining and earn TRAVIC together!");
+  if (tg && typeof tg.openTelegramLink === "function") {
+    tg.openTelegramLink(shareUrl);
+  } else {
+    window.open(shareUrl, "_blank", "noopener");
+  }
+}
+
 async function loadAccount() {
   try {
+    const startParam = tg.initDataUnsafe?.start_param || "";
+    const referralMatch = startParam.match(/^ref_(\\d+)$/);
+    await apiRequest("/api/referrals/register", "POST", {
+      referral_code: referralMatch ? referralMatch[1] : null
+    });
     const data = await apiRequest("/api/me");
 
     setText(
@@ -972,6 +1046,7 @@ async function loadAccount() {
 
     setText("referrals", data.user.referrals);
     setText("friendsReferrals", data.user.referrals);
+    await loadReferralSummary();
 
     const holder = data.wallet || {};
     const hasHolderBalance = holder.balance_status === "verified" &&
@@ -1065,7 +1140,10 @@ if (claimButton) {
       await loadAccount();
 
       tg.showAlert(
-        data.message || "TRAVIC claim processed."
+        (data.message || "TRAVIC claim processed.") +
+        (Number(data.referral_bonus || 0) > 0
+          ? " Your inviter also earned " + Number(data.referral_bonus).toFixed(8) + " TRAV from this claim."
+          : "")
       );
 
     } catch (error) {
