@@ -398,6 +398,35 @@ def claim_task(
 
 
 
+@app.get("/api/withdrawals/summary")
+def withdrawal_summary(authorization: str = Header(None)):
+    user = authenticate(authorization)
+    user_id = int(user["id"])
+    with get_db() as conn:
+        account = conn.execute(
+            "SELECT balance FROM users WHERE user_id = %s",
+            (user_id,)
+        ).fetchone()
+        if not account:
+            raise HTTPException(status_code=404, detail="TRAVIC account not found.")
+        pending = conn.execute("""
+            SELECT COALESCE(SUM(amount), 0) AS total
+            FROM withdrawals
+            WHERE user_id = %s AND LOWER(status) IN ('pending', 'processing')
+        """, (user_id,)).fetchone()
+        total = Decimal(str(account["balance"] or 0))
+        reserved = Decimal(str(pending["total"] or 0))
+        available = max(total - reserved, Decimal("0"))
+        wallet = get_verified_wallet(conn, user_id)
+        return {
+            "balance": float(total),
+            "pending": float(reserved),
+            "available": float(available),
+            "wallet_verified": bool(wallet),
+            "wallet": wallet["wallet_address"] if wallet else None
+        }
+
+
 @app.post("/api/withdrawals/request")
 def request_withdrawal(body: dict = Body(...), authorization: str = Header(None)):
     user = authenticate(authorization)
