@@ -222,7 +222,7 @@ def prepare_wallet_tables():
         conn.execute("ALTER TABLE withdrawals ADD COLUMN IF NOT EXISTS payout_query_id TEXT")
         conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS referred_by BIGINT")
         conn.execute("""
-            CREATE TABLE IF NOT EXISTS referral_rewards (
+            CREATE TABLE IF NOT EXISTS referral_commissions (
                 reward_id BIGSERIAL PRIMARY KEY,
                 referrer_id BIGINT NOT NULL REFERENCES users(user_id),
                 referred_user_id BIGINT NOT NULL REFERENCES users(user_id),
@@ -233,7 +233,7 @@ def prepare_wallet_tables():
                 UNIQUE (referred_user_id, claim_transaction_id)
             )
         """)
-        conn.execute("CREATE INDEX IF NOT EXISTS referral_rewards_referrer_idx ON referral_rewards (referrer_id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS referral_commissions_referrer_idx ON referral_commissions (referrer_id)")
 
 @app.post("/api/ton-proof/payload")
 def create_ton_proof_payload(authorization: str = Header(None)):
@@ -938,7 +938,7 @@ def referral_summary(authorization: str = Header(None)):
         totals = conn.execute("""
             SELECT COALESCE(SUM(reward_amount), 0) AS earned,
                    COUNT(*) AS reward_events
-            FROM referral_rewards
+            FROM referral_commissions
             WHERE referrer_id = %s
         """, (user_id,)).fetchone()
         return {
@@ -1118,7 +1118,7 @@ def claim_mining(authorization: str = Header(None)):
                     WHERE user_id = %s
                 """, (referral_bonus, referrer_id))
                 conn.execute("""
-                    INSERT INTO referral_rewards
+                    INSERT INTO referral_commissions
                     (referrer_id, referred_user_id, claim_transaction_id,
                      claimed_amount, reward_amount, created_at)
                     VALUES (%s, %s, %s, %s, %s, %s)
@@ -1127,9 +1127,7 @@ def claim_mining(authorization: str = Header(None)):
                     INSERT INTO transactions
                     (transaction_id, user_id, transaction_type,
                      amount, description, created_at)
-                    VALUES (%s,
-                            (SELECT COALESCE(MAX(user_id), %s) FROM users),
-                            'referral', %s, %s, %s)
+                    VALUES (%s, %s, 'referral', %s, %s, %s)
                 """, (next_id + 1, referrer_id, referral_bonus,
                       '5% referral commission', now))
 
