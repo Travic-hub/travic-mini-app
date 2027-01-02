@@ -469,7 +469,8 @@ def claim_mining(authorization: str = Header(None)):
         last_claim = row["last_claim"] or now
         elapsed = max(0, now - last_claim)
         hours = min(elapsed / 3600, MAX_CLAIM_HOURS)
-        rate, holder_balance = current_mining_rate(conn, user_id)\n        amount = round(hours * rate, 8)
+        rate, holder_balance = current_mining_rate(conn, user_id)
+        amount = round(hours * rate, 8)
 
         if amount <= 0:
             raise HTTPException(
@@ -504,5 +505,6 @@ def claim_mining(authorization: str = Header(None)):
 
         return {
             "message": f"Successfully claimed {amount:.8f} TRAVIC.",
-            "amount": amount
+            "amount": amount,
+            "rate": rate
         }
