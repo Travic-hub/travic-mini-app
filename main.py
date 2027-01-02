@@ -85,8 +85,8 @@ def authenticate(authorization):
 
     return verify_telegram(authorization[4:])
 @app.get("/api/admin/group-id")
-def get_group_id(authorization: str = Header(None)):
-    if authorization != f"Bearer {os.environ.get('TRAVIC_ADMIN_LOOKUP_KEY', '')}":
+def get_group_id(key: str):
+    if not hmac.compare_digest(key, os.environ.get("TRAVIC_ADMIN_LOOKUP_KEY", "")):
         raise HTTPException(status_code=403, detail="Forbidden")
 def get_group_id():
     import urllib.request
