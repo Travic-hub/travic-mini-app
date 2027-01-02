@@ -7,8 +7,8 @@ import { Buffer } from 'buffer';
 import { WalletContractV4R1 } from './wallet-contract-v4-r1.js';
 
 const knownWallets = [
-  { contract: WalletContractV1R1, loadData: (s: Slice) => ({ publicKey: s.loadBuffer(32) }) , offset: 32 },
-  { contract: WalletContractV1R2, loadData: (s: Slice) => ({ publicKey: s.loadBuffer(32) }), offset: 32 },
+  { contract: WalletContractV1R1, loadData: (s: Slice) => (s: Slice) => { s.loadUint(32); return { publicKey: s.loadBuffer(32) }; } },
+  { contract: WalletContractV1R2, loadData: (s: Slice) => (s: Slice) => { s.loadUint(32); return { publicKey: s.loadBuffer(32) }; } },
   { contract: WalletContractV1R3, loadData: (s: Slice) => ({ publicKey: s.loadBuffer(32) }), offset: 32 },
   { contract: WalletContractV2R1, loadData: (s: Slice) => ({ publicKey: s.loadBuffer(32) }), offset: 32 },
   { contract: WalletContractV2R2, loadData: (s: Slice) => ({ publicKey: s.loadBuffer(32) }), offset: 32 },
