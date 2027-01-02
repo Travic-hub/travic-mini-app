@@ -348,7 +348,16 @@ button:active {
   color: #17130a;
   border-color: #f1d38a;
 }
-/* Five fixed horizontal navigation tabs */
+/* Six fixed horizontal navigation tabs — always one row */
+.bottom-nav { flex-wrap:nowrap; overflow:hidden; }
+.nav-item {
+  flex:1 1 0; width:0; min-width:0; max-width:none; flex-shrink:1;
+  white-space:nowrap; padding-left:0; padding-right:0;
+}
+.nav-item span:last-child {
+  display:block; max-width:100%; overflow:hidden; text-overflow:clip;
+}
+
 .bottom-nav {
   position: fixed;
   z-index: 1000;
@@ -398,6 +407,25 @@ button:active {
 
 .nav-item:active {
   transform: scale(0.96);
+}
+
+
+/* TRAVIC Trade tab */
+.trade-card { border-color:#66502b; }
+.trade-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:15px; }
+.trade-actions button { margin:0; min-width:0; min-height:52px; }
+.trade-actions .buy { background:linear-gradient(110deg,#176b43,#2c9b62); border-color:#43b879; color:#fff; }
+.trade-actions .sell { background:linear-gradient(110deg,#783535,#a84b4b); border-color:#c46a6a; color:#fff; }
+.trade-contract { overflow-wrap:anywhere; padding:12px; border-radius:10px; background:#0d0e0c; border:1px solid #403624; color:#f4d486; font-size:11px; line-height:1.6; }
+.trade-note { color:#d6bd86; font-size:11px; line-height:1.6; margin-top:12px; }
+@media (max-width:380px) {
+  .nav-item { font-size:8px; gap:3px; }
+  .nav-item .icon { font-size:17px; }
+  .bottom-nav { gap:0; padding-left:2px; padding-right:2px; }
+}
+@media (max-width:340px) {
+  .nav-item { font-size:7px; }
+  .nav-item .icon { font-size:16px; }
 }
 
 /* Small phones */
@@ -614,6 +642,31 @@ button:active {
 
 </section>
 
+<!-- TRADE TAB -->
+<section id="tab-trade" class="tab-page">
+  <div class="card trade-card">
+    <div class="section">⇄ TRAVIC Exchange</div>
+    <div class="muted">Buy or sell the official TRAV token through the TRAV/GRAM liquidity pool on STON.fi.</div>
+    <div class="trade-actions">
+      <button type="button" class="buy" onclick="openTravSwap('buy')">↗ BUY TRAV</button>
+      <button type="button" class="sell" onclick="openTravSwap('sell')">↗ SELL TRAV</button>
+    </div>
+    <div class="trade-note">These buttons open STON.fi. Review the token, quoted rate, price impact, minimum received and network fee before approving any swap in your wallet. The app does not execute trades or custody your tokens.</div>
+  </div>
+  <div class="card">
+    <div class="section">Official TRAV token</div>
+    <div class="muted">Only use this exact TON Mainnet token contract. Check the address in STON.fi before swapping.</div>
+    <div class="trade-contract" id="tradeContract">EQCKxE-GKy0D1LqLh2ztE8AsxEnfWVkN6rJkixbjOfBtmTVp</div>
+    <button type="button" class="secondary" onclick="copyTravContract()">COPY TRAV CONTRACT</button>
+    <div class="muted" id="tradeCopyStatus" aria-live="polite"></div>
+  </div>
+  <div class="card">
+    <div class="section">Trading risk notice</div>
+    <div class="muted">The TRAV/GRAM pool is newly created and currently has very limited liquidity. Large trades relative to the pool can cause high price impact and slippage. Check each quote carefully. A displayed price is not a guaranteed sale price.</div>
+    <a class="proof-link" href="https://app.ston.fi/pools" target="_blank" rel="noopener">View TRAV liquidity pool ↗</a>
+  </div>
+</section>
+
 <!-- WALLET TAB -->
 <section id="tab-profile" class="tab-page wallet-screen">
 
@@ -651,7 +704,7 @@ button:active {
 
   <div class="card market-card">
     <div class="section">🔄 Buy & Sell TRAV</div>
-    <div class="muted">TRAV is deployed on TON Mainnet. Trading becomes available after a TRAV/TON liquidity pool is created and funded. We will not show a live trading button until swaps can actually execute.</div>
+    <div class="muted">The TRAV/GRAM liquidity pool has been created on STON.fi. Use the Trade tab to open STON.fi and review live swap quotes.</div>
     <div class="muted" style="margin-top:10px;">Official TRAV contract:</div>
     <div class="contract-address">EQCKxE-GKy0D1LqLh2ztE8AsxEnfWVkN6rJkixbjOfBtmTVp</div>
     <div class="muted" style="color:#e8bd70;">Authenticity check: only trust TRAV with this exact contract address. Other tokens using the TRAVIC name or TRAV symbol may be unrelated or counterfeit.</div>
@@ -732,9 +785,14 @@ button:active {
     <span>Friends</span>
   </button>
 
+  <button class="nav-item" onclick="showTab('trade', this)">
+    <span class="icon">⇄</span>
+    <span>Trade</span>
+  </button>
+
   <button class="nav-item" onclick="showTab('profile', this)">
     <span class="icon">👤</span>
-    <span>Wallet</span>
+    <span>Profile</span>
   </button>
 
 </nav>
@@ -772,6 +830,35 @@ function showTab(name, button) {
   }
 
   window.scrollTo(0, 0);
+}
+
+function openTravSwap(direction) {
+  // Open the STON.fi swap interface. Verify the exact TRAV contract,
+  // selected pair, quote and trade direction before signing.
+  window.open("https://app.ston.fi/swap", "_blank", "noopener");
+}
+
+async function copyTravContract() {
+  const address = "EQCKxE-GKy0D1LqLh2ztE8AsxEnfWVkN6rJkixbjOfBtmTVp";
+  const status = document.getElementById("tradeCopyStatus");
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(address);
+    } else {
+      const field = document.createElement("textarea");
+      field.value = address;
+      field.style.position = "fixed";
+      field.style.opacity = "0";
+      document.body.appendChild(field);
+      field.select();
+      const copied = document.execCommand("copy");
+      field.remove();
+      if (!copied) throw new Error("Copy unavailable");
+    }
+    if (status) status.textContent = "✓ TRAV contract copied.";
+  } catch (error) {
+    if (status) status.textContent = "Copy unavailable. Select and copy the contract address above.";
+  }
 }
 
 function setText(id, value) {
