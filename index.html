@@ -610,11 +610,17 @@ button:active {
   </div>
 
   <div class="card">
-    <div class="section">🚀 Miner Upgrades</div>
-    <div class="muted">
-      Mining upgrades and increased earning levels are planned.
-      They are not active yet.
+    <div class="section">🚀 TRAVIC Holder Mining Levels</div>
+    <div class="muted">Holder upgrades are active. Your rate is calculated from the TRAV balance in your verified TON Mainnet wallet and checked when your account loads and when rewards are claimed.</div>
+    <div class="muted" style="margin-top:12px;line-height:2;">
+      0–999 TRAV: <strong>5 TRAV/hour</strong><br>
+      1,000–9,999 TRAV: <strong>6 TRAV/hour</strong><br>
+      10,000–49,999 TRAV: <strong>8 TRAV/hour</strong><br>
+      50,000–99,999 TRAV: <strong>12 TRAV/hour</strong><br>
+      100,000+ TRAV: <strong>20 TRAV/hour</strong>
     </div>
+    <div class="muted" style="margin-top:10px;">Your current active rate appears in Mining Center. Wallet ownership must be verified before holder upgrades apply. Selling or transferring tokens can lower your level.</div>
+    <button type="button" class="secondary" onclick="showTab('wallet', document.querySelector('.nav-item:last-child'))">VERIFY WALLET & CHECK MY LEVEL</button>
   </div>
 
 </section>
@@ -699,6 +705,8 @@ button:active {
       100,000+ TRAV: 20 TRAV/hour
     </div>
     <div class="muted" style="margin-top:8px;">Your upgrade is recalculated from the verified TRAV balance on your connected TON Mainnet wallet. Selling or transferring TRAV can lower your mining rate.</div>
+    <button type="button" id="verifyWalletButton">VERIFY / RECONNECT TON WALLET</button>
+    <div class="muted" id="walletVerifyStatus" aria-live="polite">Tap above to connect a TON Mainnet wallet and prove ownership. Approve the proof request in your wallet; this is not a token transfer.</div>
     <button type="button" class="secondary" id="refreshWalletButton">REFRESH WALLET BALANCE & MINING TIER</button>
     <div class="muted" id="walletRefreshStatus" aria-live="polite"></div>
     <div id="ton-connect"></div>
@@ -1083,6 +1091,13 @@ async function loadAccount() {
     // Secondary panels load independently; their failures must not change
     // the mining status to "Failed to fetch".
     const holder = data.wallet || {};
+    if (holder.verified) {
+      setText("walletStatusProfile", "✓ Verified wallet linked to this Telegram account");
+      if (holder.address) setText("walletAddress", holder.address.slice(0, 8) + "..." + holder.address.slice(-6));
+    } else {
+      setText("walletStatusProfile", "Wallet not verified");
+      setText("walletAddress", "Tap VERIFY / RECONNECT TON WALLET below to prove ownership.");
+    }
     const hasHolderBalance = holder.balance_status === "verified" &&
       holder.holder_balance !== null && holder.holder_balance !== undefined;
     setText("holderBalance", hasHolderBalance
@@ -1180,6 +1195,28 @@ if (refreshWalletButton) {
     } finally {
       refreshWalletButton.disabled = false;
       refreshWalletButton.textContent = "REFRESH WALLET BALANCE & MINING TIER";
+    }
+  };
+}
+
+const verifyWalletButton = document.getElementById("verifyWalletButton");
+if (verifyWalletButton) {
+  verifyWalletButton.onclick = async () => {
+    verifyWalletButton.disabled = true;
+    verifyWalletButton.textContent = "PREPARING SECURE VERIFICATION…";
+    setText("walletVerifyStatus", "Preparing a one-time TON proof challenge. No tokens will be transferred.");
+    try {
+      if (!tg.initData) throw new Error("Open TRAVIC from the Telegram bot's Mini App button, not in an ordinary browser.");
+      if (!tonConnectUI) throw new Error("TON Connect did not load. Refresh the Telegram Mini App and try again.");
+      if (tonConnectUI.connected) await tonConnectUI.disconnect();
+      await prepareTonProof();
+      await tonConnectUI.openModal();
+      setText("walletVerifyStatus", "Choose your TON wallet and approve the ownership proof request. This does not spend or transfer TRAV.");
+    } catch (error) {
+      setText("walletVerifyStatus", "Could not start verification: " + error.message);
+    } finally {
+      verifyWalletButton.disabled = false;
+      verifyWalletButton.textContent = "VERIFY / RECONNECT TON WALLET";
     }
   };
 }
@@ -1478,9 +1515,10 @@ try {
 
     const proofReply = wallet.connectItems?.tonProof;
     if (!proofReply || !("proof" in proofReply)) {
-      setText("walletStatus", "Connected — verification required");
-      setText("walletStatusProfile", "Connected — verification required");
-      console.warn("This connection did not provide a TON proof. Disconnect and reconnect using a wallet that supports ton_proof.");
+      setText("walletStatus", "Connected — ownership not verified");
+      setText("walletStatusProfile", "Connected — ownership not verified");
+      setText("walletVerifyStatus", "This wallet connection did not return a TON proof. Tap VERIFY / RECONNECT TON WALLET, disconnect, then reconnect and approve the proof request. Use a TON wallet that supports TON Connect proof.");
+      console.warn("This connection did not provide a TON proof. User can use the Wallet verification button to reconnect.");
       return;
     }
 
@@ -1510,6 +1548,7 @@ try {
       }
       setText("walletStatus", "✓ Verified on TON Mainnet");
       setText("walletStatusProfile", "✓ Verified on TON Mainnet");
+      setText("walletVerifyStatus", "Ownership verified. Checking your TRAV balance and active mining tier…");
       setText("walletAddress",
         result.address.slice(0, 8) + "..." + result.address.slice(-6));
       tg.showAlert("Your TON wallet is verified and linked to your Telegram account.");
