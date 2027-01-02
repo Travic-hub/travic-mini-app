@@ -39,7 +39,7 @@
   </g>
   <g fill="url(#silver)" stroke="#ffffff" stroke-width="2" stroke-linejoin="round">
     <path d="M174 175h139v32h-51v105h-38V207h-50z"/>
-    <path d="M283 207l38-32 47 137h-41l-22-76-35 76h-39z"/>
+    <path d="M270 300L315 175H350L395 300H355L332 225L310 300Z"/>
   </g>
   <path d="M195 338h122" stroke="url(#blue)" stroke-width="3"/>
   <g fill="#ffffff" font-family="Arial,sans-serif" font-weight="bold" text-anchor="middle">
