@@ -1041,7 +1041,7 @@ async function loadAccount() {
     // Referral registration is helpful but must not block the core dashboard.
     try {
       const startParam = tg.initDataUnsafe?.start_param || "";
-      const referralMatch = startParam.match(/^ref_(\\d+)$/);
+      const referralMatch = startParam.match(/^ref_(\d+)$/);
       await apiRequest("/api/referrals/register", "POST", {
         referral_code: referralMatch ? referralMatch[1] : null
       });
