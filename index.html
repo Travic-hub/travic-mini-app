@@ -832,6 +832,73 @@ try {
 }
 
 loadAccount();
+  
+async function claimCommunityTask(taskKey) {
+  const isChannel = taskKey === "channel";
+
+  const button = document.getElementById(
+    isChannel ? "claim-channel" : "claim-group"
+  );
+
+  const status = document.getElementById(
+    isChannel ? "channel-task-status" : "group-task-status"
+  );
+
+  const initData = window.Telegram?.WebApp?.initData;
+
+  if (!initData) {
+    status.textContent =
+      "Please open TRAVIC inside Telegram to claim.";
+    return;
+  }
+
+  button.disabled = true;
+  status.textContent = "Verifying your membership...";
+
+  try {
+    const response = await fetch(
+      "https://travic-mini-app.onrender.com/api/tasks/claim?task_key=" +
+      encodeURIComponent(taskKey),
+      {
+        method: "POST",
+        headers: {
+          "Authorization": "tma " + initData,
+          "Accept": "application/json"
+        }
+      }
+    );
+
+    const data = await response.json();
+
+    if (response.ok) {
+      status.textContent = "✓ Claimed " + data.amount + " TRAVIC!";
+      button.textContent = "✓ REWARD CLAIMED";
+      return;
+    }
+
+    if (response.status === 409) {
+      status.textContent = "✓ You already claimed this reward.";
+      button.textContent = "✓ ALREADY CLAIMED";
+      return;
+    }
+
+    if (response.status === 403) {
+      status.textContent =
+        "Join the community first, then try again.";
+      return;
+    }
+
+    status.textContent =
+      data.detail || "Claim failed. Please try again.";
+
+  } catch (error) {
+    status.textContent =
+      "Connection error. Please try again.";
+  }
+
+  button.disabled = false;
+}
+
 </script>
 
 </body>
