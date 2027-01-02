@@ -855,7 +855,12 @@ async function loadAccount() {
         ? "Withdrawal eligibility: requires 1,000 TRAV (current: " + Number(holder.holder_balance).toFixed(4) + ")"
         : "Withdrawal eligibility: waiting for verified on-chain balance");
 
-    await loadWithdrawalSummary(holder.withdrawal_eligible === true);
+    try {
+      await loadWithdrawalSummary(holder.withdrawal_eligible === true);
+    } catch (withdrawError) {
+      setText("withdrawStatus", "Withdrawal information is temporarily unavailable. Please refresh.");
+      console.log("TRAVIC withdrawal summary:", withdrawError);
+    }
     await loadWithdrawalHistory();
 
     setText(
