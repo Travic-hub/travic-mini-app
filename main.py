@@ -427,6 +427,37 @@ def withdrawal_summary(authorization: str = Header(None)):
         }
 
 
+@app.get("/api/withdrawals/history")
+def withdrawal_history(authorization: str = Header(None)):
+    user = authenticate(authorization)
+    user_id = int(user["id"])
+    with get_db() as conn:
+        rows = conn.execute("""
+            SELECT withdrawal_id, amount, status, created_at
+            FROM withdrawals
+            WHERE user_id = %s
+            ORDER BY created_at DESC
+            LIMIT 25
+        """, (user_id,)).fetchall()
+        count = conn.execute("""
+            SELECT COUNT(*) AS total
+            FROM withdrawals
+            WHERE user_id = %s
+        """, (user_id,)).fetchone()["total"]
+        return {
+            "count": int(count),
+            "history": [
+                {
+                    "withdrawal_id": int(row["withdrawal_id"]),
+                    "amount": float(row["amount"] or 0),
+                    "status": str(row["status"] or "pending").lower(),
+                    "created_at": float(row["created_at"] or 0)
+                }
+                for row in rows
+            ]
+        }
+
+
 @app.post("/api/withdrawals/request")
 def request_withdrawal(body: dict = Body(...), authorization: str = Header(None)):
     user = authenticate(authorization)
