@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: travic-ton-proof
+    runtime: node
+    plan: starter
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: TON_PROOF_INTERNAL_SECRET
+        sync: false
