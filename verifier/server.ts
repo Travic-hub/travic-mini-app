@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
-import { Address, Cell, contractAddress, domainSignVerify, loadStateInit } from '@ton/ton';
-import { sha256 } from '@ton/crypto';
+import { Address, Cell, contractAddress, loadStateInit } from '@ton/ton';
+import { sha256, verifySignature } from '@ton/crypto';
 import { Buffer } from 'node:buffer';
 import { tryParsePublicKey } from './wallets-data.js';
 
@@ -47,7 +47,7 @@ async function verify(body: any) {
     const digest = Buffer.from(await sha256(Buffer.concat([
       Buffer.from([0xff, 0xff]), Buffer.from('ton-connect'), msgHash
     ])));
-    return domainSignVerify({ data: digest, signature, publicKey, domain: { type: 'empty' } });
+    return await verifySignature(digest, signature, publicKey);
   } catch {
     return false;
   }
