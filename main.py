@@ -5,6 +5,7 @@ import time
 import hmac
 import json
 import hashlib
+import urllib.request
 from urllib.parse import parse_qsl
 
 import psycopg
@@ -83,7 +84,36 @@ def authenticate(authorization):
         )
 
     return verify_telegram(authorization[4:])
+@app.get("/api/admin/group-id")
+def get_group_id(authorization: str = Header(None)):
+    if authorization != f"Bearer {os.environ.get('TRAVIC_ADMIN_LOOKUP_KEY', '')}":
+        raise HTTPException(status_code=403, detail="Forbidden")
+def get_group_id():
+    import urllib.request
 
+    url = f"https://api.telegram.org/bot{BOT_TOKEN}/getUpdates"
+
+    try:
+        with urllib.request.urlopen(url, timeout=15) as response:
+            data = json.loads(response.read().decode())
+
+        for update in data.get("result", []):
+            message = update.get("message", {})
+            chat = message.get("chat", {})
+
+            if chat.get("type") in ("group", "supergroup"):
+                return {
+                    "group_id": chat.get("id"),
+                    "group_title": chat.get("title")
+                }
+
+        return {"message": "No group message found yet."}
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Could not retrieve Telegram group information."
+        )
 
 @app.get("/health")
 def health():
