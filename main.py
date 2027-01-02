@@ -5,12 +5,14 @@ import time
 import hmac
 import json
 import hashlib
+import secrets
+import urllib.parse
 import urllib.request
 from urllib.parse import parse_qsl
 
 import psycopg
 from psycopg.rows import dict_row
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Body
 from fastapi.middleware.cors import CORSMiddleware
 
 BOT_TOKEN = os.environ["TRAVIC_BOT_TOKEN"]
@@ -89,6 +91,167 @@ def authenticate(authorization):
         )
 
     return verify_telegram(authorization[4:])
+
+
+
+TON_PROOF_VERIFIER_URL = os.environ.get("TON_PROOF_VERIFIER_URL", "").rstrip("/")
+TON_PROOF_INTERNAL_SECRET = os.environ.get("TON_PROOF_INTERNAL_SECRET", "")
+TONCENTER_API_KEY = os.environ.get("TONCENTER_API_KEY", "")
+TON_PROOF_DOMAIN = "travic-hub.github.io"
+TON_MAINNET = "-239"
+
+def wallet_rate(balance):
+    if balance >= 100000:
+        return 20.0
+    if balance >= 50000:
+        return 12.0
+    if balance >= 10000:
+        return 8.0
+    if balance >= 1000:
+        return 6.0
+    return MINING_RATE
+
+def get_verified_wallet(conn, user_id):
+    return conn.execute("""
+        SELECT wallet_address FROM user_wallets
+        WHERE telegram_user_id = %s AND verification_status = 'verified'
+        ORDER BY verified_at DESC LIMIT 1
+    """, (user_id,)).fetchone()
+
+def get_chain_balance(wallet_address):
+    if not TONCENTER_API_KEY:
+        raise RuntimeError("TONCENTER_API_KEY is not configured")
+    query = urllib.parse.urlencode({
+        "owner_address": wallet_address,
+        "jetton_address": TRAV_JETTON_MASTER
+    })
+    request = urllib.request.Request(
+        "https://toncenter.com/api/v3/jetton/wallets?" + query,
+        headers={"X-API-Key": TONCENTER_API_KEY}
+    )
+    with urllib.request.urlopen(request, timeout=15) as response:
+        data = json.loads(response.read().decode())
+    matches = [
+        item for item in data.get("jetton_wallets", [])
+        if item.get("owner") == wallet_address
+        and item.get("jetton") == TRAV_JETTON_MASTER
+    ]
+    if not matches:
+        return 0.0
+    return int(matches[0]["balance"]) / 1_000_000_000
+
+def current_mining_rate(conn, user_id):
+    wallet = get_verified_wallet(conn, user_id)
+    if not wallet:
+        return MINING_RATE, 0.0
+    try:
+        balance = get_chain_balance(wallet["wallet_address"])
+        return wallet_rate(balance), balance
+    except Exception:
+        # Provider failure must never grant a higher tier.
+        return MINING_RATE, 0.0
+
+@app.on_event("startup")
+def prepare_wallet_tables():
+    with get_db() as conn:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS ton_proof_challenges (
+                payload TEXT PRIMARY KEY,
+                telegram_user_id BIGINT NOT NULL,
+                expires_at DOUBLE PRECISION NOT NULL,
+                consumed_at DOUBLE PRECISION
+            )
+        """)
+        conn.execute("""
+            CREATE UNIQUE INDEX IF NOT EXISTS user_wallets_one_owner
+            ON user_wallets (wallet_address)
+        """)
+
+@app.post("/api/ton-proof/payload")
+def create_ton_proof_payload(authorization: str = Header(None)):
+    user = authenticate(authorization)
+    payload = secrets.token_urlsafe(32)
+    now = time.time()
+    with get_db() as conn:
+        conn.execute("""
+            INSERT INTO ton_proof_challenges
+            (payload, telegram_user_id, expires_at, consumed_at)
+            VALUES (%s, %s, %s, NULL)
+        """, (payload, int(user["id"]), now + 600))
+    return {"payload": payload}
+
+@app.post("/api/ton-proof/verify")
+def verify_ton_wallet(
+    body: dict = Body(...),
+    authorization: str = Header(None)
+):
+    user = authenticate(authorization)
+    user_id = int(user["id"])
+    proof = body.get("proof") or {}
+    payload = proof.get("payload")
+    address = body.get("address")
+    network = str(body.get("network", ""))
+    if not payload or not address or network != TON_MAINNET:
+        raise HTTPException(status_code=400, detail="A TON Mainnet wallet proof is required.")
+    if not TON_PROOF_VERIFIER_URL or not TON_PROOF_INTERNAL_SECRET:
+        raise HTTPException(status_code=503, detail="Wallet verification service is not configured.")
+    with get_db() as conn:
+        challenge = conn.execute("""
+            SELECT * FROM ton_proof_challenges
+            WHERE payload = %s AND telegram_user_id = %s
+              AND consumed_at IS NULL AND expires_at > %s
+            FOR UPDATE
+        """, (payload, user_id, time.time())).fetchone()
+        if not challenge:
+            raise HTTPException(status_code=401, detail="Wallet proof challenge expired or already used.")
+    verifier_body = {
+        "address": address,
+        "network": network,
+        "public_key": body.get("public_key"),
+        "proof": proof
+    }
+    request = urllib.request.Request(
+        TON_PROOF_VERIFIER_URL + "/verify",
+        data=json.dumps(verifier_body).encode(),
+        headers={
+            "Content-Type": "application/json",
+            "X-Travic-Internal-Secret": TON_PROOF_INTERNAL_SECRET
+        },
+        method="POST"
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            verified = json.loads(response.read().decode()).get("valid") is True
+    except Exception:
+        raise HTTPException(status_code=503, detail="Wallet verification service unavailable.")
+    if not verified:
+        raise HTTPException(status_code=401, detail="TON wallet ownership proof was not valid.")
+    now = time.time()
+    with get_db() as conn:
+        consumed = conn.execute("""
+            UPDATE ton_proof_challenges SET consumed_at = %s
+            WHERE payload = %s AND telegram_user_id = %s
+              AND consumed_at IS NULL AND expires_at > %s
+            RETURNING payload
+        """, (now, payload, user_id, now)).fetchone()
+        if not consumed:
+            raise HTTPException(status_code=409, detail="This wallet proof has already been used.")
+        conn.execute("""
+            INSERT INTO user_wallets
+            (telegram_user_id, wallet_address, network, verification_status, created_at, verified_at)
+            VALUES (%s, %s, 'TON Mainnet', 'verified', %s, %s)
+            ON CONFLICT (wallet_address) DO UPDATE SET
+              telegram_user_id = EXCLUDED.telegram_user_id,
+              network = EXCLUDED.network,
+              verification_status = 'verified',
+              verified_at = EXCLUDED.verified_at
+            WHERE user_wallets.telegram_user_id = EXCLUDED.telegram_user_id
+        """, (user_id, address, now, now))
+        wallet = get_verified_wallet(conn, user_id)
+        if not wallet or wallet["wallet_address"] != address:
+            raise HTTPException(status_code=409, detail="This wallet is already linked to another account.")
+    return {"verified": True, "address": address, "network": "TON Mainnet"}
+
 
 def verify_membership(user_id, chat_id):
     url = (
@@ -235,7 +398,7 @@ def my_account(authorization: str = Header(None)):
             },
             "mining": {
     "active": bool(row["mining_active"]),
-    "rate": MINING_RATE,
+    "rate": current_mining_rate(conn, user_id)[0],
     "started_at": row["mining_start"],
     "last_claim_at": row["last_claim"] or row["mining_start"]
             
@@ -304,7 +467,7 @@ def claim_mining(authorization: str = Header(None)):
         last_claim = row["last_claim"] or now
         elapsed = max(0, now - last_claim)
         hours = min(elapsed / 3600, MAX_CLAIM_HOURS)
-        amount = round(hours * MINING_RATE, 8)
+        rate, holder_balance = current_mining_rate(conn, user_id)\n        amount = round(hours * rate, 8)
 
         if amount <= 0:
             raise HTTPException(
