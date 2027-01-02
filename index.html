@@ -1038,7 +1038,9 @@ async function loadAdminWithdrawals() {
         ? '<div class="admin-actions">' +
           '<button class="approve" onclick="adminWithdrawalAction(' + id + ', \'approve\')">APPROVE</button>' +
           '<button class="reject" onclick="adminWithdrawalAction(' + id + ', \'reject\')">REJECT</button></div>'
-        : '<div class="muted">Approved — awaiting secure on-chain payout.</div>';
+        : status === "approved"
+          ? '<div class="admin-actions"><button class="approve" onclick="processAdminPayout(' + id + ')">SEND PAYOUT FROM KEEPER</button></div>'
+          : '<div class="admin-actions"><button class="approve" onclick="verifyAdminPayout(' + id + ')">VERIFY ON TON</button></div>';
       return '<div class="admin-request">' +
         '<strong>#W-' + String(id).padStart(6,"0") + ' · ' +
         Number(item.amount || 0).toFixed(8) + ' TRAV</strong>' +
@@ -1051,6 +1053,91 @@ async function loadAdminWithdrawals() {
   } catch (error) {
     card.style.display = "none";
     console.log("TRAVIC admin queue:", error.message);
+  }
+}
+
+function normalizeTonAddressForCompare(value) {
+  const text = String(value || "").trim();
+  if (text.includes(":")) {
+    const parts = text.split(":");
+    return Number(parts[0]) + ":" + parts[1].toLowerCase();
+  }
+  const base64 = text.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = base64 + "=".repeat((4 - base64.length % 4) % 4);
+  const binary = atob(padded);
+  if (binary.length !== 36) throw new Error("Invalid TON wallet address.");
+  let workchain = binary.charCodeAt(1);
+  if (workchain > 127) workchain -= 256;
+  let hash = "";
+  for (let i = 2; i < 34; i++) hash += binary.charCodeAt(i).toString(16).padStart(2, "0");
+  return workchain + ":" + hash;
+}
+
+async function verifyAdminPayout(id) {
+  try {
+    const result = await apiRequest("/api/admin/withdrawals/" + id + "/verify-payout", "POST", {});
+    alert(result.message || ("Payout status: " + result.status));
+    await loadAccount();
+  } catch (error) {
+    alert(error.message);
+  }
+}
+
+async function processAdminPayout(id) {
+  let prepared = false;
+  try {
+    if (!tonConnectUI || !tonConnectUI.account || !tonConnectUI.account.address) {
+      throw new Error("Connect the TRAVIC treasury Keeper wallet first.");
+    }
+    const details = await apiRequest(
+      "/api/admin/withdrawals/" + id + "/prepare-payout",
+      "POST",
+      {}
+    );
+    prepared = true;
+    const connected = normalizeTonAddressForCompare(tonConnectUI.account.address);
+    const treasury = normalizeTonAddressForCompare(details.treasury_address);
+    if (connected !== treasury) {
+      throw new Error("The connected wallet is not the TRAVIC treasury wallet. No transfer was sent.");
+    }
+    const confirmation = confirm(
+      "Send " + Number(details.amount).toFixed(8) +
+      " TRAV directly to the verified user wallet " + details.recipient +
+      "? Check the recipient and amount in Keeper before signing."
+    );
+    if (!confirmation) {
+      throw new Error("Payout signing was cancelled. The request remains in processing for safety; use VERIFY ON TON before any retry.");
+    }
+    await tonConnectUI.sendTransaction({
+      validUntil: Math.floor(Date.now() / 1000) + 300,
+      network: "-239",
+      from: tonConnectUI.account.address,
+      items: [{
+        type: "jetton",
+        master: details.jetton_master,
+        destination: details.recipient,
+        amount: details.amount_raw,
+        attachAmount: "100000000",
+        responseDestination: details.treasury_address,
+        forwardAmount: "1",
+        queryId: details.query_id
+      }]
+    });
+    let verification = null;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 2500));
+      verification = await apiRequest(
+        "/api/admin/withdrawals/" + id + "/verify-payout",
+        "POST",
+        {}
+      );
+      if (verification.status === "paid") break;
+    }
+    alert(verification?.message || "Transfer submitted. Check the request again shortly.");
+    await loadAccount();
+  } catch (error) {
+    alert(error.message);
+    if (prepared) await loadAdminWithdrawals();
   }
 }
 
