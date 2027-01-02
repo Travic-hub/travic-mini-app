@@ -219,6 +219,7 @@ def prepare_wallet_tables():
         conn.execute("ALTER TABLE withdrawals ADD COLUMN IF NOT EXISTS payout_started_at DOUBLE PRECISION")
         conn.execute("ALTER TABLE withdrawals ADD COLUMN IF NOT EXISTS payout_tx_hash TEXT")
         conn.execute("ALTER TABLE withdrawals ADD COLUMN IF NOT EXISTS payout_boc TEXT")
+        conn.execute("ALTER TABLE withdrawals ADD COLUMN IF NOT EXISTS payout_query_id TEXT")
 
 @app.post("/api/ton-proof/payload")
 def create_ton_proof_payload(authorization: str = Header(None)):
@@ -584,11 +585,13 @@ def admin_prepare_withdrawal_payout(
             raise HTTPException(status_code=409, detail="Treasury does not have enough TRAV to cover this withdrawal.")
         amount_raw = int(amount * Decimal("1000000000"))
         started = int(time.time())
+        query_id = str(int(time.time() * 1000) + withdrawal_id)
         conn.execute("""
             UPDATE withdrawals
-            SET status = 'processing', payout_started_at = %s, payout_tx_hash = NULL, payout_boc = NULL
+            SET status = 'processing', payout_started_at = %s,
+                payout_tx_hash = NULL, payout_boc = NULL, payout_query_id = %s
             WHERE withdrawal_id = %s AND LOWER(status) = 'approved'
-        """, (started, withdrawal_id))
+        """, (started, query_id, withdrawal_id))
         conn.execute("""
             INSERT INTO withdrawal_admin_audit
             (withdrawal_id, admin_telegram_id, action, note, created_at)
@@ -601,6 +604,7 @@ def admin_prepare_withdrawal_payout(
         "recipient": recipient,
         "amount": float(amount),
         "amount_raw": str(amount_raw),
+        "query_id": query_id,
         "jetton_master": TRAV_JETTON_MASTER,
         "network": TON_MAINNET
     }
@@ -614,7 +618,7 @@ def admin_verify_withdrawal_payout(
     admin = get_admin_user(authorization)
     with get_db() as conn:
         row = conn.execute("""
-            SELECT withdrawal_id, user_id, amount, wallet, status, payout_started_at
+            SELECT withdrawal_id, user_id, amount, wallet, status, payout_started_at, payout_query_id
             FROM withdrawals WHERE withdrawal_id = %s FOR UPDATE
         """, (withdrawal_id,)).fetchone()
         if not row:
@@ -658,6 +662,8 @@ def admin_verify_withdrawal_payout(
                 if normalize_ton_address(transfer.get("jetton_master")) != master_raw:
                     continue
                 if str(transfer.get("amount")) != amount_raw:
+                    continue
+                if str(transfer.get("query_id")) != str(row["payout_query_id"]):
                     continue
                 if int(transfer.get("transaction_now") or 0) < start_utime:
                     continue
