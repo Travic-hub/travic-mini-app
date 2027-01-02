@@ -1033,7 +1033,7 @@ function shareReferralLink() {
 async function loadAccount() {
   try {
     const startParam = tg.initDataUnsafe?.start_param || "";
-    const referralMatch = startParam.match(/^ref_(\\d+)$/);
+    const referralMatch = startParam.match(/^ref_(\d+)$/);
     await apiRequest("/api/referrals/register", "POST", {
       referral_code: referralMatch ? referralMatch[1] : null
     });
