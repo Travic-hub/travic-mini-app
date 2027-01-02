@@ -85,62 +85,6 @@ def authenticate(authorization):
 
     return verify_telegram(authorization[4:])
 
-@app.get("/api/admin/group-id")
-def get_group_id(key: str):
-    if not hmac.compare_digest(
-        key, os.environ.get("TRAVIC_ADMIN_LOOKUP_KEY", "")
-    ):
-        raise HTTPException(status_code=403, detail="Forbidden")
-
-    import urllib.request
-
-    base_url = f"https://api.telegram.org/bot{BOT_TOKEN}/"
-
-    try:
-        # Check whether a webhook is active
-        with urllib.request.urlopen(
-            base_url + "getWebhookInfo", timeout=15
-        ) as response:
-            webhook = json.loads(response.read().decode())
-
-        if webhook.get("result", {}).get("url"):
-            return {
-                "message": "Telegram webhook is active. getUpdates cannot be used."
-            }
-
-        # Retrieve Telegram updates
-        with urllib.request.urlopen(
-            base_url + "getUpdates", timeout=15
-        ) as response:
-            data = json.loads(response.read().decode())
-
-        for update in data.get("result", []):
-            message = (
-                update.get("message")
-                or update.get("edited_message")
-                or update.get("my_chat_member")
-            )
-
-            if not message:
-                continue
-
-            chat = message.get("chat", {})
-
-            if chat.get("type") in ("group", "supergroup"):
-                return {
-                    "group_id": chat.get("id"),
-                    "group_title": chat.get("title")
-                }
-
-        return {
-            "message": "No group update found. Send a fresh message in your group and try again."
-        }
-
-    except Exception:
-        raise HTTPException(
-            status_code=500,
-            detail="Could not retrieve Telegram group information."
-        )
 
 @app.get("/health")
 def health():
