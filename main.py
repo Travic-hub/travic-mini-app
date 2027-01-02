@@ -9,6 +9,7 @@ import hashlib
 import secrets
 import urllib.parse
 from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
 import urllib.request
 from urllib.parse import parse_qsl
 
@@ -395,6 +396,69 @@ def claim_task(
             "amount": reward
         }
 
+
+
+@app.post("/api/withdrawals/request")
+def request_withdrawal(body: dict = Body(...), authorization: str = Header(None)):
+    user = authenticate(authorization)
+    user_id = int(user["id"])
+
+    try:
+        amount = Decimal(str(body.get("amount", "")))
+        if not amount.is_finite() or amount <= 0:
+            raise ValueError()
+        if amount != amount.quantize(Decimal("0.00000001")):
+            raise ValueError()
+    except (InvalidOperation, ValueError, TypeError):
+        raise HTTPException(status_code=400, detail="Enter a valid amount with up to 8 decimal places.")
+
+    with get_db() as conn:
+        account = conn.execute("""
+            SELECT balance FROM users WHERE user_id = %s FOR UPDATE
+        """, (user_id,)).fetchone()
+        if not account:
+            raise HTTPException(status_code=404, detail="TRAVIC account not found.")
+
+        wallet = get_verified_wallet(conn, user_id)
+        if not wallet:
+            raise HTTPException(status_code=403, detail="Connect and verify your TON Mainnet wallet first.")
+
+        try:
+            holder_balance = Decimal(str(get_chain_balance(wallet["wallet_address"])))
+        except Exception as exc:
+            print("Withdrawal wallet balance check failed:", type(exc).__name__)
+            raise HTTPException(status_code=503, detail="Could not verify your on-chain TRAV balance. Please try again.")
+
+        if holder_balance < Decimal("1000"):
+            raise HTTPException(status_code=403, detail="You must hold at least 1,000 TRAV in your verified TON wallet.")
+
+        conn.execute("LOCK TABLE withdrawals IN EXCLUSIVE MODE")
+        pending = conn.execute("""
+            SELECT COALESCE(SUM(amount), 0) AS total
+            FROM withdrawals
+            WHERE user_id = %s AND LOWER(status) IN ('pending', 'processing')
+        """, (user_id,)).fetchone()
+        available = Decimal(str(account["balance"] or 0)) - Decimal(str(pending["total"] or 0))
+        if amount > available:
+            raise HTTPException(status_code=400, detail=f"Insufficient available balance. Available: {max(available, Decimal('0')):.8f} TRAV.")
+
+        next_id = conn.execute("""
+            SELECT COALESCE(MAX(withdrawal_id), 0) + 1 AS next_id
+            FROM withdrawals
+        """).fetchone()["next_id"]
+        conn.execute("""
+            INSERT INTO withdrawals
+            (withdrawal_id, user_id, amount, wallet, status, created_at)
+            VALUES (%s, %s, %s, %s, 'pending', %s)
+        """, (next_id, user_id, float(amount), wallet["wallet_address"], time.time()))
+
+    return {
+        "message": "Withdrawal request submitted. It is pending secure payout processing.",
+        "withdrawal_id": next_id,
+        "amount": float(amount),
+        "wallet": wallet["wallet_address"],
+        "status": "pending"
+    }
 
 
 @app.get("/health")
