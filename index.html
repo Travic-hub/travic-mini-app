@@ -867,9 +867,11 @@ function openTravSwap(direction) {
   // STON.fi documented deep-link parameters preselect the token pair.
   // Buy: native TON -> TRAV. Sell: TRAV -> native TON.
   const trav = "EQCKxE-GKy0D1LqLh2ztE8AsxEnfWVkN6rJkixbjOfBtmTVp";
-  const from = direction === "sell" ? trav : "TON";
-  const to = direction === "sell" ? "TON" : trav;
-  const url = "https://app.ston.fi/swap?ft=" +
+  // STON.fi currently labels the native TON asset as GRAM.
+  // Use the protocol's GRAM identifier so the pair is preselected correctly.
+  const from = direction === "sell" ? trav : "GRAM";
+  const to = direction === "sell" ? "GRAM" : trav;
+  const url = "https://app.ston.fi/swap?chartVisible=false&ft=" +
     encodeURIComponent(from) + "&tt=" + encodeURIComponent(to);
   const opened = window.open(url, "_blank", "noopener");
   if (!opened) window.location.href = url;
@@ -926,9 +928,11 @@ async function apiRequest(path, method = "GET", body = null) {
     throw new Error("Please open TRAVIC inside Telegram.");
   }
 
-  let response;
-  let lastNetworkError;
-  const attempts = method === "GET" ? 3 : 1;
+  let response = null;
+  let lastNetworkError = null;
+  // GET requests are safe to retry. POST requests are never retried automatically
+  // because they may create claims, referrals, or withdrawal requests.
+  const attempts = method === "GET" ? 8 : 1;
   for (let attempt = 0; attempt < attempts; attempt++) {
     try {
       response = await fetch(API_BASE + path, {
@@ -937,24 +941,43 @@ async function apiRequest(path, method = "GET", body = null) {
           "Authorization": "tma " + tg.initData,
           "Content-Type": "application/json"
         },
+        cache: "no-store",
         body: body === null ? undefined : JSON.stringify(body)
       });
+      if (method === "GET" && [502, 503, 504].includes(response.status) && attempt + 1 < attempts) {
+        setText("status", "TRAVIC server is waking up. Reconnecting… (" + (attempt + 1) + "/" + attempts + ")");
+        await new Promise(resolve => setTimeout(resolve, 3000 + attempt * 2000));
+        response = null;
+        continue;
+      }
       break;
     } catch (error) {
       lastNetworkError = error;
       if (attempt + 1 >= attempts) {
-        throw new Error("Could not reach the TRAVIC server after " + attempts + " attempts. Check your internet connection and reopen the Mini App from Telegram.");
+        throw new Error("Could not reach the TRAVIC server after " + attempts + " attempts. The service may be waking from sleep, or this network may be blocking the connection. Please wait a minute and retry.");
       }
-      await new Promise(resolve => setTimeout(resolve, 1200 * (attempt + 1)));
+      setText("status", "TRAVIC server is waking up. Reconnecting… (" + (attempt + 1) + "/" + attempts + ")");
+      await new Promise(resolve => setTimeout(resolve, 3000 + attempt * 2000));
     }
   }
 
-  const data = await response.json();
+  if (!response) {
+    throw new Error("TRAVIC server did not respond. Please retry in one minute.");
+  }
+
+  const responseText = await response.text();
+  let data = {};
+  try {
+    data = responseText ? JSON.parse(responseText) : {};
+  } catch (_) {
+    if (!response.ok) {
+      throw new Error("TRAVIC server is temporarily unavailable (HTTP " + response.status + "). Please retry shortly.");
+    }
+    throw new Error("TRAVIC server returned an unexpected response. Please retry shortly.");
+  }
 
   if (!response.ok) {
-    throw new Error(
-      data.detail || data.error || "Request failed."
-    );
+    throw new Error(data.detail || data.error || "Request failed (HTTP " + response.status + ").");
   }
 
   return data;
