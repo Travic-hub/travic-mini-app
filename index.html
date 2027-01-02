@@ -797,35 +797,80 @@ try {
     buttonRootId: "ton-connect"
   });
 
-  tonConnectUI.onStatusChange(wallet => {
-    const status = wallet ? "Connected" : "Not connected";
+  tonConnectUI.setConnectionNetwork("-239");
 
-    setText("walletStatus", status);
-    setText("walletStatusProfile", status);
+  async function prepareTonProof() {
+    try {
+      tonConnectUI.setConnectRequestParameters({ state: "loading" });
+      const result = await apiRequest("/api/ton-proof/payload", "POST");
+      tonConnectUI.setConnectRequestParameters({
+        state: "ready",
+        value: { tonProof: result.payload }
+      });
+    } catch (error) {
+      tonConnectUI.setConnectRequestParameters(null);
+      console.error("Could not prepare TON proof:", error);
+    }
+  }
 
-    if (wallet && wallet.account) {
-      const walletAddress = wallet.account.address;
+  tonConnectUI.onStatusChange(async wallet => {
+    if (!wallet || !wallet.account) {
+      setText("walletStatus", "Not connected");
+      setText("walletStatusProfile", "Not connected");
+      setText("walletAddress", "Connect your TON wallet to verify ownership.");
+      return;
+    }
 
-      setText(
-        "walletAddress",
-        walletAddress.slice(0, 8) + "..." +
-        walletAddress.slice(-6)
-      );
+    const walletAddress = wallet.account.address;
+    setText("walletAddress",
+      walletAddress.slice(0, 8) + "..." + walletAddress.slice(-6));
 
-      console.log(
-        "TRAVIC wallet connected:",
-        walletAddress
-      );
+    const proofReply = wallet.connectItems?.tonProof;
+    if (!proofReply || !("proof" in proofReply)) {
+      setText("walletStatus", "Connected — verification required");
+      setText("walletStatusProfile", "Connected — verification required");
+      console.warn("This connection did not provide a TON proof. Disconnect and reconnect using a wallet that supports ton_proof.");
+      return;
+    }
 
-    } else {
-      setText(
-        "walletAddress",
-        "Connect your TON wallet to receive future TRAV withdrawals."
-      );
-
-      console.log("TRAVIC wallet disconnected");
+    try {
+      setText("walletStatus", "Verifying ownership...");
+      setText("walletStatusProfile", "Verifying ownership...");
+      const account = wallet.account;
+      const response = await fetch(API_BASE + "/api/ton-proof/verify", {
+        method: "POST",
+        headers: {
+          "Authorization": "tma " + tg.initData,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          address: account.address,
+          network: account.chain,
+          public_key: account.publicKey,
+          proof: {
+            ...proofReply.proof,
+            state_init: account.walletStateInit
+          }
+        })
+      });
+      const result = await response.json();
+      if (!response.ok || result.verified !== true) {
+        throw new Error(result.detail || "Wallet ownership verification failed.");
+      }
+      setText("walletStatus", "✓ Verified on TON Mainnet");
+      setText("walletStatusProfile", "✓ Verified on TON Mainnet");
+      setText("walletAddress",
+        result.address.slice(0, 8) + "..." + result.address.slice(-6));
+      tg.showAlert("Your TON wallet is verified and linked to your Telegram account.");
+      await loadAccount();
+    } catch (error) {
+      setText("walletStatus", "Verification failed");
+      setText("walletStatusProfile", "Verification failed");
+      tg.showAlert(error.message);
     }
   });
+
+  prepareTonProof();
 
 } catch (error) {
   console.error("TON Connect error:", error);
