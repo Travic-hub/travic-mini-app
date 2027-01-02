@@ -1146,7 +1146,7 @@ async function processAdminPayout(id) {
         console.log("TRAVIC payout reset:", resetError.message);
       }
     }
-    alert(error.message);
+    adminAlert(error.message);
     if (prepared) await loadAdminWithdrawals();
   }
 }
@@ -1166,7 +1166,7 @@ async function adminWithdrawalAction(id, action) {
     adminAlert(result.message || ("Request " + action + "d."));
     await loadAccount();
   } catch (error) {
-    alert(error.message);
+    adminAlert(error.message);
   }
 }
 
