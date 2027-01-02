@@ -1183,6 +1183,11 @@ async function loadWithdrawalHistory() {
         '</span><span class="history-status ' + status + '">' + label + '</span></div>' +
         '<div class="history-bottom"><span>' + date +
         '</span><strong>' + Number(item.amount || 0).toFixed(8) + ' TRAV</strong></div>' +
+        (item.transaction_hash
+          ? '<div class="muted"><a href="https://tonviewer.com/transaction/' +
+            encodeURIComponent(item.transaction_hash) +
+            '" target="_blank" rel="noopener">View confirmed TON transaction ↗</a></div>'
+          : '') +
         '</div>';
     }).join("");
   } catch (error) {
