@@ -7,6 +7,7 @@ import json
 import hashlib
 import secrets
 import urllib.parse
+from datetime import datetime, timezone
 import urllib.request
 from urllib.parse import parse_qsl
 
@@ -227,6 +228,7 @@ def verify_ton_wallet(
     if not verified:
         raise HTTPException(status_code=401, detail="TON wallet ownership proof was not valid.")
     now = time.time()
+    now_dt = datetime.now(timezone.utc)
     with get_db() as conn:
         consumed = conn.execute("""
             UPDATE ton_proof_challenges SET consumed_at = %s
@@ -246,7 +248,7 @@ def verify_ton_wallet(
               verification_status = 'verified',
               verified_at = EXCLUDED.verified_at
             WHERE user_wallets.telegram_user_id = EXCLUDED.telegram_user_id
-        """, (user_id, address, now, now))
+        """, (user_id, address, now_dt, now_dt))
         wallet = get_verified_wallet(conn, user_id)
         if not wallet or wallet["wallet_address"] != address:
             raise HTTPException(status_code=409, detail="This wallet is already linked to another account.")
