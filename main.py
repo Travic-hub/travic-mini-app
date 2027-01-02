@@ -1,6 +1,7 @@
 
 
 import os
+import base64
 import time
 import hmac
 import json
@@ -119,12 +120,44 @@ def get_verified_wallet(conn, user_id):
         ORDER BY verified_at DESC LIMIT 1
     """, (user_id,)).fetchone()
 
+def normalize_ton_address(value):
+    value = str(value or "").strip()
+    if ":" in value:
+        workchain, account = value.split(":", 1)
+        if len(account) != 64:
+            raise ValueError("Invalid raw TON address")
+        return f"{int(workchain)}:{account.lower()}"
+
+    padded = value.replace("-", "+").replace("_", "/")
+    padded += "=" * ((4 - len(padded) % 4) % 4)
+    decoded = base64.b64decode(padded)
+    if len(decoded) != 36 or (decoded[0] & 0x7f) not in (0x11, 0x51):
+        raise ValueError("Invalid friendly TON address")
+
+    # Validate the TON friendly-address CRC16-XMODEM checksum.
+    crc = 0
+    for byte in decoded[:34]:
+        crc ^= byte << 8
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x1021) & 0xffff if crc & 0x8000 else (crc << 1) & 0xffff
+    if decoded[34:36] != crc.to_bytes(2, "big"):
+        raise ValueError("Invalid TON address checksum")
+
+    workchain = int.from_bytes(decoded[1:2], "big", signed=True)
+    return f"{workchain}:{decoded[2:34].hex()}"
+
+
 def get_chain_balance(wallet_address):
     if not TONCENTER_API_KEY:
         raise RuntimeError("TONCENTER_API_KEY is not configured")
+
+    # TON Center may return raw addresses even when the wallet was linked
+    # using a friendly UQ/EQ address. Compare both in canonical raw form.
+    owner_raw = normalize_ton_address(wallet_address)
+    jetton_raw = normalize_ton_address(TRAV_JETTON_MASTER)
     query = urllib.parse.urlencode({
-        "owner_address": wallet_address,
-        "jetton_address": TRAV_JETTON_MASTER
+        "owner_address": owner_raw,
+        "jetton_address": jetton_raw
     })
     request = urllib.request.Request(
         "https://toncenter.com/api/v3/jetton/wallets?" + query,
@@ -132,14 +165,17 @@ def get_chain_balance(wallet_address):
     )
     with urllib.request.urlopen(request, timeout=15) as response:
         data = json.loads(response.read().decode())
-    matches = [
-        item for item in data.get("jetton_wallets", [])
-        if item.get("owner") == wallet_address
-        and item.get("jetton") == TRAV_JETTON_MASTER
-    ]
-    if not matches:
-        return 0.0
-    return int(matches[0]["balance"]) / 1_000_000_000
+
+    for item in data.get("jetton_wallets", []):
+        try:
+            item_owner = normalize_ton_address(item.get("owner"))
+            item_jetton = normalize_ton_address(item.get("jetton"))
+        except Exception:
+            continue
+        if item_owner == owner_raw and item_jetton == jetton_raw:
+            return int(item["balance"]) / 1_000_000_000
+
+    return 0.0
 
 def current_mining_rate(conn, user_id):
     wallet = get_verified_wallet(conn, user_id)
@@ -148,8 +184,9 @@ def current_mining_rate(conn, user_id):
     try:
         balance = get_chain_balance(wallet["wallet_address"])
         return wallet_rate(balance), balance
-    except Exception:
+    except Exception as exc:
         # Provider failure must never grant a higher tier.
+        print("TON balance lookup failed:", type(exc).__name__)
         return MINING_RATE, 0.0
 
 @app.on_event("startup")
