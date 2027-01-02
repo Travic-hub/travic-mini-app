@@ -1,7 +1,6 @@
 import { createServer } from 'node:http';
-import { timingSafeEqual } from 'node:crypto';
+import { timingSafeEqual, createPublicKey, verify as cryptoVerify, createHash } from 'node:crypto';
 import { Address, Cell, contractAddress, loadStateInit } from '@ton/ton';
-import { sha256, verifySignature } from '@ton/crypto';
 import { Buffer } from 'node:buffer';
 import { tryParsePublicKey } from './wallets-data.js';
 
@@ -44,11 +43,16 @@ async function verify(body: any) {
     const message = Buffer.concat([
       Buffer.from('ton-proof-item-v2/'), wc, address.hash, dl, domainBytes, ts, Buffer.from(p.payload, 'utf8')
     ]);
-    const msgHash = Buffer.from(await sha256(message));
-    const digest = Buffer.from(await sha256(Buffer.concat([
+    const msgHash = createHash('sha256').update(message).digest();
+    const digest = createHash('sha256').update(Buffer.concat([
       Buffer.from([0xff, 0xff]), Buffer.from('ton-connect'), msgHash
-    ])));
-    return await verifySignature(digest, signature, publicKey);
+    ])).digest();
+    const ed25519Key = createPublicKey({
+      key: Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), publicKey]),
+      format: 'der',
+      type: 'spki'
+    });
+    return cryptoVerify(null, digest, ed25519Key, signature);
   } catch {
     return false;
   }
