@@ -552,6 +552,22 @@ def my_account(authorization: str = Header(None)):
             (user_id,)
         ).fetchone()
 
+        wallet = get_verified_wallet(conn, user_id)
+        if wallet:
+            try:
+                holder_balance = get_chain_balance(wallet["wallet_address"])
+                balance_status = "verified"
+                rate = wallet_rate(holder_balance)
+            except Exception as exc:
+                print("TON balance lookup failed:", type(exc).__name__)
+                holder_balance = None
+                balance_status = "unavailable"
+                rate = MINING_RATE
+        else:
+            holder_balance = None
+            balance_status = "not_connected"
+            rate = MINING_RATE
+
         return {
             "user": {
                 "id": row["user_id"],
@@ -560,13 +576,18 @@ def my_account(authorization: str = Header(None)):
                 "referrals": row["referrals"] or 0
             },
             "mining": {
-    "active": bool(row["mining_active"]),
-    "rate": current_mining_rate(conn, user_id)[0],
-    "started_at": row["mining_start"],
-    "last_claim_at": row["last_claim"] or row["mining_start"]
-            
-                
-
+                "active": bool(row["mining_active"]),
+                "rate": rate,
+                "started_at": row["mining_start"],
+                "last_claim_at": row["last_claim"] or row["mining_start"]
+            },
+            "wallet": {
+                "verified": bool(wallet),
+                "address": wallet["wallet_address"] if wallet else None,
+                "balance_status": balance_status,
+                "holder_balance": holder_balance,
+                "mining_tier": rate,
+                "withdrawal_eligible": holder_balance is not None and holder_balance >= 1000
             }
         }
 
