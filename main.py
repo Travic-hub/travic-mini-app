@@ -476,18 +476,12 @@ def withdrawal_history(authorization: str = Header(None)):
 
 def get_admin_user(authorization):
     user = authenticate(authorization)
-    configured = {
-        item.strip()
-        for item in os.environ.get("TRAVIC_ADMIN_IDS", "").split(",")
-        if item.strip()
-    }
-    if not configured:
-        raise HTTPException(
-            status_code=503,
-            detail="TRAVIC admin access has not been configured yet."
-        )
-    if str(user.get("id")) not in configured:
-        raise HTTPException(status_code=403, detail="Admin access required.")
+    with get_db() as conn:
+        wallet = get_verified_wallet(conn, int(user["id"]))
+    if not wallet:
+        raise HTTPException(status_code=403, detail="Connect and verify the TRAVIC treasury wallet to access admin tools.")
+    if normalize_ton_address(wallet["wallet_address"]) != normalize_ton_address(TRAVIC_TREASURY_ADDRESS):
+        raise HTTPException(status_code=403, detail="Admin access requires the verified TRAVIC treasury wallet.")
     return user
 
 
