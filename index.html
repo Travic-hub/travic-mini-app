@@ -1478,6 +1478,22 @@ if (withdrawButton) {
   };
 }
 
+async function prepareTonProof() {
+  if (!tonConnectUI) throw new Error("TON Connect is not ready.");
+  tonConnectUI.setConnectRequestParameters({ state: "loading" });
+  try {
+    const result = await apiRequest("/api/ton-proof/payload", "POST");
+    tonConnectUI.setConnectRequestParameters({
+      state: "ready",
+      value: { tonProof: result.payload }
+    });
+  } catch (error) {
+    tonConnectUI.setConnectRequestParameters(null);
+    console.error("Could not prepare TON proof:", error);
+    throw error;
+  }
+}
+
 try {
   tonConnectUI = new TON_CONNECT_UI.TonConnectUI({
     manifestUrl:
@@ -1486,20 +1502,6 @@ try {
   });
 
   tonConnectUI.setConnectionNetwork("-239");
-
-  async function prepareTonProof() {
-    try {
-      tonConnectUI.setConnectRequestParameters({ state: "loading" });
-      const result = await apiRequest("/api/ton-proof/payload", "POST");
-      tonConnectUI.setConnectRequestParameters({
-        state: "ready",
-        value: { tonProof: result.payload }
-      });
-    } catch (error) {
-      tonConnectUI.setConnectRequestParameters(null);
-      console.error("Could not prepare TON proof:", error);
-    }
-  }
 
   tonConnectUI.onStatusChange(async wallet => {
     if (!wallet || !wallet.account) {
