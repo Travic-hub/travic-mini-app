@@ -55,7 +55,8 @@ async function verify(body: any) {
 
 const server = createServer(async (req, res) => {
   res.setHeader('content-type', 'application/json');
-  if (req.method === 'GET' && req.url === '/health') { res.writeHead(200); res.end(JSON.stringify({ status: 'ok' })); return; }\n  if (req.method !== 'POST' || req.url !== '/verify') {
+  if (req.method === 'GET' && req.url === '/health') { res.writeHead(200); res.end(JSON.stringify({ status: 'ok' })); return; }
+  if (req.method !== 'POST' || req.url !== '/verify') {
     res.writeHead(404); res.end(JSON.stringify({ error: 'Not found' })); return;
   }
   if (!sameSecret(req.headers['x-travic-internal-secret'] as string | undefined)) {
