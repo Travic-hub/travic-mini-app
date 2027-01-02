@@ -844,9 +844,15 @@ function showTab(name, button) {
 }
 
 function openTravSwap(direction) {
-  // Open the STON.fi swap interface. Verify the exact TRAV contract,
-  // selected pair, quote and trade direction before signing.
-  window.open("https://app.ston.fi/swap", "_blank", "noopener");
+  // STON.fi documented deep-link parameters preselect the token pair.
+  // Buy: native TON -> TRAV. Sell: TRAV -> native TON.
+  const trav = "EQCKxE-GKy0D1LqLh2ztE8AsxEnfWVkN6rJkixbjOfBtmTVp";
+  const from = direction === "sell" ? trav : "TON";
+  const to = direction === "sell" ? "TON" : trav;
+  const url = "https://app.ston.fi/swap?ft=" +
+    encodeURIComponent(from) + "&tt=" + encodeURIComponent(to);
+  const opened = window.open(url, "_blank", "noopener");
+  if (!opened) window.location.href = url;
 }
 
 async function copyTravContract() {
@@ -1032,22 +1038,38 @@ function shareReferralLink() {
 
 async function loadAccount() {
   try {
-    const startParam = tg.initDataUnsafe?.start_param || "";
-    const referralMatch = startParam.match(/^ref_(\d+)$/);
-    await apiRequest("/api/referrals/register", "POST", {
-      referral_code: referralMatch ? referralMatch[1] : null
-    });
+    // Referral registration is helpful but must not block the core dashboard.
+    try {
+      const startParam = tg.initDataUnsafe?.start_param || "";
+      const referralMatch = startParam.match(/^ref_(\\d+)$/);
+      await apiRequest("/api/referrals/register", "POST", {
+        referral_code: referralMatch ? referralMatch[1] : null
+      });
+    } catch (referralError) {
+      console.warn("TRAVIC referral registration temporarily unavailable:", referralError);
+    }
+
+    // Mining status is driven only by the core account endpoint.
     const data = await apiRequest("/api/me");
-
-    setText(
-      "balance",
-      Number(data.user.balance).toFixed(8)
-    );
-
+    setText("balance", Number(data.user.balance).toFixed(8));
     setText("referrals", data.user.referrals);
     setText("friendsReferrals", data.user.referrals);
-    await loadReferralSummary();
+    setText("status", data.mining.active ? "Mining Active" : "Not Mining");
+    setText("progressText", data.mining.active
+      ? "Mining rate: " + data.mining.rate + " TRAVIC per hour"
+      : "Start mining to earn TRAVIC");
 
+    if (data.mining.active) {
+      startClaimTimer(data.mining.last_claim_at || data.mining.started_at);
+    } else {
+      if (timerInterval) clearInterval(timerInterval);
+      setText("miningTimer", "--:--:--");
+      setText("timerLabel", "Start mining to begin");
+      setBar("0%");
+    }
+
+    // Secondary panels load independently; their failures must not change
+    // the mining status to "Failed to fetch".
     const holder = data.wallet || {};
     const hasHolderBalance = holder.balance_status === "verified" &&
       holder.holder_balance !== null && holder.holder_balance !== undefined;
@@ -1063,44 +1085,22 @@ async function loadAccount() {
         ? "Withdrawal eligibility: requires 1,000 TRAV (current: " + Number(holder.holder_balance).toFixed(4) + ")"
         : "Withdrawal eligibility: waiting for verified on-chain balance");
 
-    try {
-      await loadWithdrawalSummary(holder.withdrawal_eligible === true);
-    } catch (withdrawError) {
-      setText("withdrawStatus", "Withdrawal information is temporarily unavailable. Please refresh.");
-      console.log("TRAVIC withdrawal summary:", withdrawError);
-    }
-    await loadWithdrawalHistory();
-    await loadAdminWithdrawals();
-
-    setText(
-      "status",
-      data.mining.active ? "Mining Active" : "Not Mining"
-    );
-
-    setText(
-      "progressText",
-      data.mining.active
-        ? "Mining rate: " + data.mining.rate + " TRAVIC per hour"
-        : "Start mining to earn TRAVIC"
-    );
-
-    if (data.mining.active) {
-      startClaimTimer(
-        data.mining.last_claim_at || data.mining.started_at
-      );
-    } else {
-      if (timerInterval) {
-        clearInterval(timerInterval);
+    const optionalLoads = [
+      ["referral", loadReferralSummary],
+      ["withdrawal summary", () => loadWithdrawalSummary(holder.withdrawal_eligible === true)],
+      ["withdrawal history", loadWithdrawalHistory],
+      ["admin withdrawals", loadAdminWithdrawals]
+    ];
+    await Promise.all(optionalLoads.map(async ([name, loader]) => {
+      try {
+        await loader();
+      } catch (error) {
+        console.warn("TRAVIC " + name + " panel unavailable:", error);
       }
-
-      setText("miningTimer", "--:--:--");
-      setText("timerLabel", "Start mining to begin");
-      setBar("0%");
-    }
-
+    }));
   } catch (error) {
-    setText("status", "Error: " + error.message);
-    console.log("TRAVIC account error:", error);
+    setText("status", "Connection issue: " + error.message + ". Tap refresh to retry.");
+    console.error("TRAVIC core account error:", error);
   }
 }
 
