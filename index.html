@@ -380,34 +380,60 @@ button:active {
 </main>
 
 <!-- TASKS TAB -->
+
 <section id="tab-tasks" class="tab-page">
 
   <div class="card">
-    <div class="section">📋 TRAVIC Tasks</div>
+    <div class="section">📋 TRAVIC Community Tasks</div>
     <div class="muted">
-      Join our official community channels and stay updated
-      with TRAVIC Mining announcements.
+      Join our official communities, verify membership
+      and claim your TRAVIC rewards.
     </div>
 
     <button onclick="window.open('https://t.me/VictorUGCU','_blank')">
-      📢 Official Telegram Channel
+      📢 Join Official Telegram Channel
     </button>
 
-    <button class="secondary"
-      onclick="window.open('https://t.me/+yuLKAiUhjFliOWJk','_blank')">
-      👥 Join Community Group
+    <button id="claim-channel" class="secondary"
+      onclick="claimCommunityTask('channel')">
+      🎁 Verify & Claim 500 TRAVIC
     </button>
+
+    <div id="channel-task-status" class="muted">
+      Channel reward: 500 TRAVIC
+    </div>
   </div>
 
   <div class="card">
-    <div class="section">🎯 More Tasks Coming</div>
+    <div class="section">👥 VICTOR UG CRYPTO HUB</div>
     <div class="muted">
-      New activities and reward tasks will appear here
-      when they are ready.
+      Join our official community group to qualify
+      for your reward.
+    </div>
+
+    <button onclick="window.open('https://t.me/+yuLKAiUhjFliOWJk','_blank')">
+      👥 Join Community Group
+    </button>
+
+    <button id="claim-group" class="secondary"
+      onclick="claimCommunityTask('group')">
+      🎁 Verify & Claim 500 TRAVIC
+    </button>
+
+    <div id="group-task-status" class="muted">
+      Group reward: 500 TRAVIC
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="section">🏆 Total Community Rewards</div>
+    <div class="muted">
+      Earn up to 1,000 TRAVIC by completing both tasks.
     </div>
   </div>
 
 </section>
+
 
 <!-- MINERS TAB -->
 <section id="tab-miners" class="tab-page">
