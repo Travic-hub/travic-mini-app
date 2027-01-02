@@ -448,7 +448,7 @@ def withdrawal_history(authorization: str = Header(None)):
     user_id = int(user["id"])
     with get_db() as conn:
         rows = conn.execute("""
-            SELECT withdrawal_id, amount, status, created_at
+            SELECT withdrawal_id, amount, status, created_at, payout_tx_hash
             FROM withdrawals
             WHERE user_id = %s
             ORDER BY created_at DESC
@@ -466,7 +466,8 @@ def withdrawal_history(authorization: str = Header(None)):
                     "withdrawal_id": int(row["withdrawal_id"]),
                     "amount": float(row["amount"] or 0),
                     "status": str(row["status"] or "pending").lower(),
-                    "created_at": float(row["created_at"] or 0)
+                    "created_at": float(row["created_at"] or 0),
+                    "transaction_hash": row["payout_tx_hash"]
                 }
                 for row in rows
             ]
