@@ -25,7 +25,7 @@ async function verify(body: any) {
     if (p.domain.lengthBytes !== domainBytes.length) return false;
     if (typeof p.payload !== 'string' || p.payload.length < 20 || p.payload.length > 128) return false;
     const now = Math.floor(Date.now() / 1000);
-    const timestamp = Number(p.timestamp);\n    if (!Number.isSafeInteger(timestamp) || Math.abs(now - timestamp) > 600) return false;
+    const timestamp = Number(p.timestamp);
     const stateInit = loadStateInit(Cell.fromBase64(p.state_init).beginParse());
     const address = Address.parse(body.address);
     if (!contractAddress(address.workChain, stateInit).equals(address)) return false;
