@@ -1089,25 +1089,17 @@ async function processAdminPayout(id) {
     if (!tonConnectUI || !tonConnectUI.account || !tonConnectUI.account.address) {
       throw new Error("Connect the TRAVIC treasury Keeper wallet first.");
     }
+    const connected = normalizeTonAddressForCompare(tonConnectUI.account.address);
+    const treasuryExpected = "0:707ef58a3fd451893d5be17c94513b4ba97854622f60e146fa005bff158423de";
+    if (connected !== treasuryExpected) {
+      throw new Error("Connect the original TRAVIC treasury Keeper wallet before sending payouts.");
+    }
     const details = await apiRequest(
       "/api/admin/withdrawals/" + id + "/prepare-payout",
       "POST",
       {}
     );
     prepared = true;
-    const connected = normalizeTonAddressForCompare(tonConnectUI.account.address);
-    const treasury = normalizeTonAddressForCompare(details.treasury_address);
-    if (connected !== treasury) {
-      throw new Error("The connected wallet is not the TRAVIC treasury wallet. No transfer was sent.");
-    }
-    const confirmation = confirm(
-      "Send " + Number(details.amount).toFixed(8) +
-      " TRAV directly to the verified user wallet " + details.recipient +
-      "? Check the recipient and amount in Keeper before signing."
-    );
-    if (!confirmation) {
-      throw new Error("Payout signing was cancelled. The request remains in processing for safety; use VERIFY ON TON before any retry.");
-    }
     await tonConnectUI.sendTransaction({
       validUntil: Math.floor(Date.now() / 1000) + 300,
       network: "-239",
@@ -1136,6 +1128,13 @@ async function processAdminPayout(id) {
     alert(verification?.message || "Transfer submitted. Check the request again shortly.");
     await loadAccount();
   } catch (error) {
+    if (prepared && Number(error?.code) === 300) {
+      try {
+        await apiRequest("/api/admin/withdrawals/" + id + "/cancel-payout", "POST", {});
+      } catch (resetError) {
+        console.log("TRAVIC payout reset:", resetError.message);
+      }
+    }
     alert(error.message);
     if (prepared) await loadAdminWithdrawals();
   }
