@@ -679,7 +679,30 @@ button:active {
 </section>
 
 <!-- WALLET TAB -->
-<section id="tab-profile" class="tab-page wallet-screen">
+<section id="tab-wallet" class="tab-page wallet-screen">
+  <div class="card wallet-account">
+    <div class="section">💳 Connected TON Wallet</div>
+    <div class="wallet" id="walletStatusProfile">Not connected</div>
+    <div class="muted" id="walletAddress">Connect and verify your TON Mainnet wallet.</div>
+    <div class="holder-balance">
+      <div class="muted">TRAV held in this wallet</div>
+      <div class="small" id="holderBalance">Checking on-chain balance…</div>
+      <div class="muted" id="holderTier">Mining tier: checking…</div>
+      <div class="muted" id="withdrawEligibility">Withdrawal eligibility: checking…</div>
+    </div>
+    <div class="muted" style="margin-top:12px;font-weight:700;color:#ffc107;">MINING UPGRADE LEVELS</div>
+    <div class="muted" style="margin-top:6px;line-height:1.8;">
+      0–999 TRAV: 5 TRAV/hour<br>
+      1,000–9,999 TRAV: 6 TRAV/hour<br>
+      10,000–49,999 TRAV: 8 TRAV/hour<br>
+      50,000–99,999 TRAV: 12 TRAV/hour<br>
+      100,000+ TRAV: 20 TRAV/hour
+    </div>
+    <div class="muted" style="margin-top:8px;">Your upgrade is recalculated from the verified TRAV balance on your connected TON Mainnet wallet. Selling or transferring TRAV can lower your mining rate.</div>
+    <button type="button" class="secondary" id="refreshWalletButton">REFRESH WALLET BALANCE & MINING TIER</button>
+    <div class="muted" id="walletRefreshStatus" aria-live="polite"></div>
+    <div id="ton-connect"></div>
+  </div>
 
   <div class="card">
     <div class="wallet-heading">
@@ -746,18 +769,7 @@ button:active {
     <div class="history-empty">Loading withdrawal history…</div>
   </div>
 
-  <div class="card wallet-account">
-    <div class="section">💳 Connected TON Wallet</div>
-    <div class="wallet" id="walletStatusProfile">Not connected</div>
-    <div class="muted" id="walletAddress">Connect and verify your TON Mainnet wallet.</div>
-    <div class="holder-balance">
-      <div class="muted">TRAV held in this wallet</div>
-      <div class="small" id="holderBalance">Checking on-chain balance…</div>
-      <div class="muted" id="holderTier">Mining tier: checking…</div>
-      <div class="muted" id="withdrawEligibility">Withdrawal eligibility: checking…</div>
-    </div>
-    <div id="ton-connect"></div>
-  </div>
+
 
   <div class="card">
     <div class="section">👤 My Account</div>
@@ -801,9 +813,9 @@ button:active {
     <span>Trade</span>
   </button>
 
-  <button class="nav-item" onclick="showTab('profile', this)">
-    <span class="icon">👤</span>
-    <span>Profile</span>
+  <button class="nav-item" onclick="showTab('wallet', this)">
+    <span class="icon">💳</span>
+    <span>Wallet</span>
   </button>
 
 </nav>
@@ -1151,6 +1163,23 @@ if (claimButton) {
 
     } finally {
       claimButton.disabled = false;
+    }
+  };
+}
+
+const refreshWalletButton = document.getElementById("refreshWalletButton");
+if (refreshWalletButton) {
+  refreshWalletButton.onclick = async () => {
+    refreshWalletButton.disabled = true;
+    refreshWalletButton.textContent = "CHECKING TON MAINNET…";
+    try {
+      await loadAccount();
+      setText("walletRefreshStatus", "Wallet balance and mining tier refreshed.");
+    } catch (error) {
+      setText("walletRefreshStatus", "Refresh failed: " + error.message);
+    } finally {
+      refreshWalletButton.disabled = false;
+      refreshWalletButton.textContent = "REFRESH WALLET BALANCE & MINING TIER";
     }
   };
 }
