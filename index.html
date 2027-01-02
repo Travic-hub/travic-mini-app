@@ -502,15 +502,17 @@ button:active {
   <div class="card">
     <div class="section">💸 TRAVIC Withdrawals</div>
     <div class="muted">
-      Withdrawals are planned to use your connected TON wallet
-      automatically.
+      Submit a request to send your available TRAVIC mining balance
+      to your verified TON wallet. Minimum wallet holding: 1,000 TRAV.
     </div>
+    <input id="withdrawAmount" type="number" inputmode="decimal"
+      min="0.00000001" step="0.00000001" placeholder="Amount of TRAV to withdraw"
+      style="width:100%;margin-top:12px;padding:14px;border-radius:10px;background:#10110f;border:1px solid #806b42;color:#fff;font-size:16px;">
     <button class="secondary" id="withdrawButton">
-      WITHDRAW TRAVIC
+      SUBMIT WITHDRAWAL REQUEST
     </button>
-    <div class="muted">
-      Withdrawals are not active yet. Secure wallet verification,
-      payout infrastructure and TRAV token deployment are required.
+    <div class="muted" id="withdrawStatus">
+      Requests are recorded as pending. Tokens are not transferred automatically yet.
     </div>
   </div>
 
@@ -610,7 +612,7 @@ if (user) {
   setText("userid", "Telegram ID: " + user.id);
 }
 
-async function apiRequest(path, method = "GET") {
+async function apiRequest(path, method = "GET", body = null) {
   if (!tg.initData) {
     throw new Error("Please open TRAVIC inside Telegram.");
   }
@@ -620,7 +622,8 @@ async function apiRequest(path, method = "GET") {
     headers: {
       "Authorization": "tma " + tg.initData,
       "Content-Type": "application/json"
-    }
+    },
+    body: body === null ? undefined : JSON.stringify(body)
   });
 
   const data = await response.json();
@@ -781,12 +784,29 @@ if (claimButton) {
 const withdrawButton = document.getElementById("withdrawButton");
 
 if (withdrawButton) {
-  withdrawButton.onclick = () => {
-    tg.showAlert(
-      "TRAVIC withdrawals are not active yet. " +
-      "Your connected TON wallet will be used automatically " +
-      "when secure token payouts are launched."
-    );
+  withdrawButton.onclick = async () => {
+    const amountInput = document.getElementById("withdrawAmount");
+    const status = document.getElementById("withdrawStatus");
+    const amount = amountInput?.value?.trim();
+    if (!amount || !Number.isFinite(Number(amount)) || Number(amount) <= 0) {
+      tg.showAlert("Enter a valid TRAV withdrawal amount.");
+      return;
+    }
+    withdrawButton.disabled = true;
+    status.textContent = "Checking your balance and verified wallet...";
+    try {
+      const result = await apiRequest("/api/withdrawals/request", "POST", { amount });
+      status.textContent = "✓ Request #" + result.withdrawal_id + " submitted: " +
+        Number(result.amount).toFixed(8) + " TRAV. Status: PENDING.";
+      amountInput.value = "";
+      tg.showAlert(result.message);
+      await loadAccount();
+    } catch (error) {
+      status.textContent = error.message;
+      tg.showAlert(error.message);
+    } finally {
+      withdrawButton.disabled = false;
+    }
   };
 }
 
