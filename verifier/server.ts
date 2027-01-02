@@ -25,7 +25,7 @@ async function verify(body: any) {
     if (p.domain.lengthBytes !== domainBytes.length) return false;
     if (typeof p.payload !== 'string' || p.payload.length < 20 || p.payload.length > 128) return false;
     const now = Math.floor(Date.now() / 1000);
-    if (!Number.isSafeInteger(p.timestamp) || Math.abs(now - p.timestamp) > 600) return false;
+    const timestamp = Number(p.timestamp);\n    if (!Number.isSafeInteger(timestamp) || Math.abs(now - timestamp) > 600) return false;
     const stateInit = loadStateInit(Cell.fromBase64(p.state_init).beginParse());
     const address = Address.parse(body.address);
     if (!contractAddress(address.workChain, stateInit).equals(address)) return false;
@@ -39,7 +39,7 @@ async function verify(body: any) {
     if (signature.length !== 64) return false;
     const wc = Buffer.alloc(4); wc.writeInt32BE(address.workChain);
     const dl = Buffer.alloc(4); dl.writeUInt32LE(domainBytes.length);
-    const ts = Buffer.alloc(8); ts.writeBigUInt64LE(BigInt(p.timestamp));
+    const ts = Buffer.alloc(8); ts.writeBigUInt64LE(BigInt(timestamp));
     const message = Buffer.concat([
       Buffer.from('ton-proof-item-v2/'), wc, address.hash, dl, domainBytes, ts, Buffer.from(p.payload, 'utf8')
     ]);
