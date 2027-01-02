@@ -220,6 +220,20 @@ def prepare_wallet_tables():
         conn.execute("ALTER TABLE withdrawals ADD COLUMN IF NOT EXISTS payout_tx_hash TEXT")
         conn.execute("ALTER TABLE withdrawals ADD COLUMN IF NOT EXISTS payout_boc TEXT")
         conn.execute("ALTER TABLE withdrawals ADD COLUMN IF NOT EXISTS payout_query_id TEXT")
+        conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS referred_by BIGINT")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS referral_rewards (
+                reward_id BIGSERIAL PRIMARY KEY,
+                referrer_id BIGINT NOT NULL REFERENCES users(user_id),
+                referred_user_id BIGINT NOT NULL REFERENCES users(user_id),
+                claim_transaction_id BIGINT NOT NULL UNIQUE,
+                claimed_amount NUMERIC(24, 8) NOT NULL,
+                reward_amount NUMERIC(24, 8) NOT NULL,
+                created_at DOUBLE PRECISION NOT NULL,
+                UNIQUE (referred_user_id, claim_transaction_id)
+            )
+        """)
+        conn.execute("CREATE INDEX IF NOT EXISTS referral_rewards_referrer_idx ON referral_rewards (referrer_id)")
 
 @app.post("/api/ton-proof/payload")
 def create_ton_proof_payload(authorization: str = Header(None)):
@@ -876,6 +890,67 @@ def health():
         )
 
 
+@app.post("/api/referrals/register")
+def register_referral(body: dict = Body(default={}), authorization: str = Header(None)):
+    user = authenticate(authorization)
+    user_id = int(user["id"])
+    now = time.time()
+    raw_code = str(body.get("referral_code") or "").strip()
+    with get_db() as conn:
+        conn.execute("""
+            INSERT INTO users
+            (user_id, username, balance, referrals, mining_active, created_at)
+            VALUES (%s, %s, 0, 0, 0, %s)
+            ON CONFLICT (user_id) DO NOTHING
+        """, (user_id, user.get("username"), now))
+        if raw_code.isdigit():
+            referrer_id = int(raw_code)
+            if referrer_id != user_id:
+                own = conn.execute(
+                    "SELECT referred_by FROM users WHERE user_id = %s FOR UPDATE",
+                    (user_id,)
+                ).fetchone()
+                referrer = conn.execute(
+                    "SELECT user_id FROM users WHERE user_id = %s FOR UPDATE",
+                    (referrer_id,)
+                ).fetchone()
+                if own and own["referred_by"] is None and referrer:
+                    conn.execute(
+                        "UPDATE users SET referred_by = %s WHERE user_id = %s AND referred_by IS NULL",
+                        (referrer_id, user_id)
+                    )
+                    conn.execute(
+                        "UPDATE users SET referrals = COALESCE(referrals, 0) + 1 WHERE user_id = %s",
+                        (referrer_id,)
+                    )
+        return {"registered": True}
+
+
+@app.get("/api/referrals/summary")
+def referral_summary(authorization: str = Header(None)):
+    user = authenticate(authorization)
+    user_id = int(user["id"])
+    with get_db() as conn:
+        account = conn.execute(
+            "SELECT COALESCE(referrals, 0) AS referrals FROM users WHERE user_id = %s",
+            (user_id,)
+        ).fetchone()
+        totals = conn.execute("""
+            SELECT COALESCE(SUM(reward_amount), 0) AS earned,
+                   COUNT(*) AS reward_events
+            FROM referral_rewards
+            WHERE referrer_id = %s
+        """, (user_id,)).fetchone()
+        return {
+            "referrals": int(account["referrals"] or 0) if account else 0,
+            "commission_rate": 5,
+            "earned": float(totals["earned"] or 0),
+            "reward_events": int(totals["reward_events"] or 0),
+            "referral_code": str(user_id),
+            "referral_link": f"https://t.me/TravicMiningBot?startapp=ref_{user_id}"
+        }
+
+
 @app.get("/api/me")
 def my_account(authorization: str = Header(None)):
     user = authenticate(authorization)
@@ -1027,8 +1102,40 @@ def claim_mining(authorization: str = Header(None)):
                     'TRAVIC mining claim', %s)
         """, (next_id, user_id, amount, now))
 
+        # Credit the inviter 5% of this successful mining claim.
+        referral = conn.execute(
+            "SELECT referred_by FROM users WHERE user_id = %s",
+            (user_id,)
+        ).fetchone()
+        referral_bonus = 0.0
+        if referral and referral["referred_by"]:
+            referrer_id = int(referral["referred_by"])
+            referral_bonus = round(amount * 0.05, 8)
+            if referral_bonus > 0:
+                conn.execute("""
+                    UPDATE users
+                    SET balance = COALESCE(balance, 0) + %s
+                    WHERE user_id = %s
+                """, (referral_bonus, referrer_id))
+                conn.execute("""
+                    INSERT INTO referral_rewards
+                    (referrer_id, referred_user_id, claim_transaction_id,
+                     claimed_amount, reward_amount, created_at)
+                    VALUES (%s, %s, %s, %s, %s, %s)
+                """, (referrer_id, user_id, next_id, amount, referral_bonus, now))
+                conn.execute("""
+                    INSERT INTO transactions
+                    (transaction_id, user_id, transaction_type,
+                     amount, description, created_at)
+                    VALUES (%s,
+                            (SELECT COALESCE(MAX(user_id), %s) FROM users),
+                            'referral', %s, %s, %s)
+                """, (next_id + 1, referrer_id, referral_bonus,
+                      '5% referral commission', now))
+
         return {
             "message": f"Successfully claimed {amount:.8f} TRAVIC.",
             "amount": amount,
-            "rate": rate
+            "rate": rate,
+            "referral_bonus": referral_bonus
         }
