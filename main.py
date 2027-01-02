@@ -100,6 +100,7 @@ def authenticate(authorization):
 TON_PROOF_VERIFIER_URL = os.environ.get("TON_PROOF_VERIFIER_URL", "").rstrip("/")
 TON_PROOF_INTERNAL_SECRET = os.environ.get("TON_PROOF_INTERNAL_SECRET", "")
 TONCENTER_API_KEY = os.environ.get("TONCENTER_API_KEY", "")
+TRAVIC_TREASURY_ADDRESS = "UQBwfvWKP9RRiT1b4XyUUTtLqXhUYi9g4Ub6AFv_FYQj3jWx"
 TON_PROOF_DOMAIN = "travic-hub.github.io"
 TON_MAINNET = "-239"
 
@@ -215,6 +216,9 @@ def prepare_wallet_tables():
                 created_at DOUBLE PRECISION NOT NULL
             )
         """)
+        conn.execute("ALTER TABLE withdrawals ADD COLUMN IF NOT EXISTS payout_started_at DOUBLE PRECISION")
+        conn.execute("ALTER TABLE withdrawals ADD COLUMN IF NOT EXISTS payout_tx_hash TEXT")
+        conn.execute("ALTER TABLE withdrawals ADD COLUMN IF NOT EXISTS payout_boc TEXT")
 
 @app.post("/api/ton-proof/payload")
 def create_ton_proof_payload(authorization: str = Header(None)):
@@ -546,6 +550,151 @@ def admin_approve_withdrawal(
         "withdrawal_id": withdrawal_id,
         "status": "approved",
         "message": "Approved for payout processing. Tokens have not been sent yet."
+    }
+
+
+@app.post("/api/admin/withdrawals/{withdrawal_id}/prepare-payout")
+def admin_prepare_withdrawal_payout(
+    withdrawal_id: int,
+    authorization: str = Header(None)
+):
+    admin = get_admin_user(authorization)
+    with get_db() as conn:
+        row = conn.execute("""
+            SELECT withdrawal_id, user_id, amount, wallet, status
+            FROM withdrawals WHERE withdrawal_id = %s FOR UPDATE
+        """, (withdrawal_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Withdrawal request not found.")
+        if str(row["status"] or "").lower() != "approved":
+            raise HTTPException(status_code=409, detail="Only approved requests can be paid.")
+        recipient = row["wallet"]
+        if not recipient:
+            raise HTTPException(status_code=409, detail="Withdrawal has no verified destination wallet.")
+        try:
+            holder_balance = Decimal(str(get_chain_balance(recipient)))
+            treasury_balance = Decimal(str(get_chain_balance(TRAVIC_TREASURY_ADDRESS)))
+        except Exception as exc:
+            print("Payout balance check failed:", type(exc).__name__)
+            raise HTTPException(status_code=503, detail="Could not verify the treasury or recipient TRAV balance.")
+        amount = Decimal(str(row["amount"] or 0))
+        if holder_balance < Decimal("1000"):
+            raise HTTPException(status_code=403, detail="Recipient wallet no longer meets the 1,000 TRAV holder requirement.")
+        if treasury_balance < amount:
+            raise HTTPException(status_code=409, detail="Treasury does not have enough TRAV to cover this withdrawal.")
+        amount_raw = int(amount * Decimal("1000000000"))
+        started = int(time.time())
+        conn.execute("""
+            UPDATE withdrawals
+            SET status = 'processing', payout_started_at = %s, payout_tx_hash = NULL, payout_boc = NULL
+            WHERE withdrawal_id = %s AND LOWER(status) = 'approved'
+        """, (started, withdrawal_id))
+        conn.execute("""
+            INSERT INTO withdrawal_admin_audit
+            (withdrawal_id, admin_telegram_id, action, note, created_at)
+            VALUES (%s, %s, 'payout_prepared', %s, %s)
+        """, (withdrawal_id, int(admin["id"]), "Prepared TON Connect treasury transfer.", time.time()))
+    return {
+        "withdrawal_id": withdrawal_id,
+        "status": "processing",
+        "treasury_address": TRAVIC_TREASURY_ADDRESS,
+        "recipient": recipient,
+        "amount": float(amount),
+        "amount_raw": str(amount_raw),
+        "jetton_master": TRAV_JETTON_MASTER,
+        "network": TON_MAINNET
+    }
+
+
+@app.post("/api/admin/withdrawals/{withdrawal_id}/verify-payout")
+def admin_verify_withdrawal_payout(
+    withdrawal_id: int,
+    authorization: str = Header(None)
+):
+    admin = get_admin_user(authorization)
+    with get_db() as conn:
+        row = conn.execute("""
+            SELECT withdrawal_id, user_id, amount, wallet, status, payout_started_at
+            FROM withdrawals WHERE withdrawal_id = %s FOR UPDATE
+        """, (withdrawal_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Withdrawal request not found.")
+        if str(row["status"] or "").lower() == "paid":
+            return {"withdrawal_id": withdrawal_id, "status": "paid", "message": "This payout is already confirmed."}
+        if str(row["status"] or "").lower() != "processing" or not row["payout_started_at"]:
+            raise HTTPException(status_code=409, detail="No payout is currently processing for this request.")
+        amount_raw = str(int(Decimal(str(row["amount"] or 0)) * Decimal("1000000000")))
+        start_utime = max(0, int(row["payout_started_at"]) - 120)
+        query = urllib.parse.urlencode({
+            "owner_address": normalize_ton_address(row["wallet"]),
+            "jetton_master": normalize_ton_address(TRAV_JETTON_MASTER),
+            "direction": "in",
+            "start_utime": start_utime,
+            "limit": 100,
+            "sort": "desc"
+        })
+        request = urllib.request.Request(
+            "https://toncenter.com/api/v3/jetton/transfers?" + query,
+            headers={"X-API-Key": TONCENTER_API_KEY}
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=20) as response:
+                transfer_data = json.loads(response.read().decode())
+        except Exception as exc:
+            print("Payout transfer lookup failed:", type(exc).__name__)
+            raise HTTPException(status_code=503, detail="TON transfer confirmation is temporarily unavailable.")
+        treasury_raw = normalize_ton_address(TRAVIC_TREASURY_ADDRESS)
+        recipient_raw = normalize_ton_address(row["wallet"])
+        master_raw = normalize_ton_address(TRAV_JETTON_MASTER)
+        matched = None
+        for transfer in transfer_data.get("jetton_transfers", []):
+            try:
+                if transfer.get("transaction_aborted") is True:
+                    continue
+                if normalize_ton_address(transfer.get("source")) != treasury_raw:
+                    continue
+                if normalize_ton_address(transfer.get("destination")) != recipient_raw:
+                    continue
+                if normalize_ton_address(transfer.get("jetton_master")) != master_raw:
+                    continue
+                if str(transfer.get("amount")) != amount_raw:
+                    continue
+                if int(transfer.get("transaction_now") or 0) < start_utime:
+                    continue
+                matched = transfer
+                break
+            except Exception:
+                continue
+        if not matched:
+            return {
+                "withdrawal_id": withdrawal_id,
+                "status": "processing",
+                "message": "The matching TRAV transfer is not confirmed on TON Mainnet yet. Check again shortly."
+            }
+        account = conn.execute("""
+            SELECT balance FROM users WHERE user_id = %s FOR UPDATE
+        """, (row["user_id"],)).fetchone()
+        if not account or Decimal(str(account["balance"] or 0)) < Decimal(str(row["amount"] or 0)):
+            raise HTTPException(status_code=409, detail="Mining balance changed unexpectedly; admin reconciliation is required.")
+        tx_hash = str(matched.get("transaction_hash") or "")
+        conn.execute("""
+            UPDATE users SET balance = balance - %s WHERE user_id = %s
+        """, (row["amount"], row["user_id"]))
+        conn.execute("""
+            UPDATE withdrawals
+            SET status = 'paid', payout_tx_hash = %s
+            WHERE withdrawal_id = %s AND LOWER(status) = 'processing'
+        """, (tx_hash, withdrawal_id))
+        conn.execute("""
+            INSERT INTO withdrawal_admin_audit
+            (withdrawal_id, admin_telegram_id, action, note, created_at)
+            VALUES (%s, %s, 'paid', %s, %s)
+        """, (withdrawal_id, int(admin["id"]), "Verified TON Center jetton transfer " + tx_hash, time.time()))
+    return {
+        "withdrawal_id": withdrawal_id,
+        "status": "paid",
+        "transaction_hash": tx_hash,
+        "message": "TRAV payout confirmed on TON Mainnet."
     }
 
 
