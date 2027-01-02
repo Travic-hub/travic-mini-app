@@ -89,6 +89,25 @@ def authenticate(authorization):
 
     return verify_telegram(authorization[4:])
 
+def verify_membership(user_id, chat_id):
+    url = (
+        f"https://api.telegram.org/bot{BOT_TOKEN}/getChatMember"
+        f"?chat_id={chat_id}&user_id={user_id}"
+    )
+
+    try:
+        with urllib.request.urlopen(url, timeout=15) as response:
+            result = json.loads(response.read().decode())
+
+        if not result.get("ok"):
+            return False
+
+        status = result["result"]["status"]
+        return status in ("member", "administrator", "creator")
+
+    except Exception:
+        return False
+
 
 @app.get("/health")
 def health():
