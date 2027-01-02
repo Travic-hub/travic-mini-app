@@ -704,6 +704,75 @@ def admin_verify_withdrawal_payout(
     }
 
 
+@app.post("/api/admin/withdrawals/{withdrawal_id}/cancel-payout")
+def admin_cancel_unsubmitted_payout(
+    withdrawal_id: int,
+    authorization: str = Header(None)
+):
+    admin = get_admin_user(authorization)
+    with get_db() as conn:
+        row = conn.execute("""
+            SELECT withdrawal_id, amount, wallet, status, payout_started_at, payout_query_id
+            FROM withdrawals WHERE withdrawal_id = %s FOR UPDATE
+        """, (withdrawal_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Withdrawal request not found.")
+        if str(row["status"] or "").lower() != "processing":
+            raise HTTPException(status_code=409, detail="This request is not processing.")
+        query = urllib.parse.urlencode({
+            "owner_address": normalize_ton_address(row["wallet"]),
+            "jetton_master": normalize_ton_address(TRAV_JETTON_MASTER),
+            "direction": "in",
+            "start_utime": max(0, int(row["payout_started_at"] or time.time()) - 120),
+            "limit": 100,
+            "sort": "desc"
+        })
+        request = urllib.request.Request(
+            "https://toncenter.com/api/v3/jetton/transfers?" + query,
+            headers={"X-API-Key": TONCENTER_API_KEY}
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=20) as response:
+                transfer_data = json.loads(response.read().decode())
+        except Exception:
+            raise HTTPException(status_code=503, detail="Could not safely check whether the payout was sent.")
+        expected_source = normalize_ton_address(TRAVIC_TREASURY_ADDRESS)
+        expected_destination = normalize_ton_address(row["wallet"])
+        expected_master = normalize_ton_address(TRAV_JETTON_MASTER)
+        expected_amount = str(int(Decimal(str(row["amount"] or 0)) * Decimal("1000000000")))
+        for transfer in transfer_data.get("jetton_transfers", []):
+            try:
+                if transfer.get("transaction_aborted") is True:
+                    continue
+                if normalize_ton_address(transfer.get("source")) != expected_source:
+                    continue
+                if normalize_ton_address(transfer.get("destination")) != expected_destination:
+                    continue
+                if normalize_ton_address(transfer.get("jetton_master")) != expected_master:
+                    continue
+                if str(transfer.get("amount")) != expected_amount:
+                    continue
+                if str(transfer.get("query_id")) != str(row["payout_query_id"]):
+                    continue
+                raise HTTPException(status_code=409, detail="A matching on-chain transfer exists. Use VERIFY ON TON; do not retry.")
+            except HTTPException:
+                raise
+            except Exception:
+                continue
+        conn.execute("""
+            UPDATE withdrawals
+            SET status = 'approved', payout_started_at = NULL,
+                payout_query_id = NULL, payout_boc = NULL
+            WHERE withdrawal_id = %s AND LOWER(status) = 'processing'
+        """, (withdrawal_id,))
+        conn.execute("""
+            INSERT INTO withdrawal_admin_audit
+            (withdrawal_id, admin_telegram_id, action, note, created_at)
+            VALUES (%s, %s, 'payout_cancelled', %s, %s)
+        """, (withdrawal_id, int(admin["id"]), "No matching transfer found; retry allowed.", time.time()))
+    return {"withdrawal_id": withdrawal_id, "status": "approved", "message": "No matching payout was found. You may retry."}
+
+
 @app.post("/api/admin/withdrawals/{withdrawal_id}/reject")
 def admin_reject_withdrawal(
     withdrawal_id: int,
