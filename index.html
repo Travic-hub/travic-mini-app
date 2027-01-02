@@ -1056,6 +1056,17 @@ async function loadAdminWithdrawals() {
   }
 }
 
+function adminAlert(message) {
+  if (tg && typeof tg.showAlert === "function") tg.showAlert(String(message));
+  else window.alert(String(message));
+}
+function adminConfirm(message) {
+  return new Promise(resolve => {
+    if (tg && typeof tg.showConfirm === "function") tg.showConfirm(String(message), resolve);
+    else resolve(window.confirm(String(message)));
+  });
+}
+
 function normalizeTonAddressForCompare(value) {
   const text = String(value || "").trim();
   if (text.includes(":")) {
@@ -1076,10 +1087,10 @@ function normalizeTonAddressForCompare(value) {
 async function verifyAdminPayout(id) {
   try {
     const result = await apiRequest("/api/admin/withdrawals/" + id + "/verify-payout", "POST", {});
-    alert(result.message || ("Payout status: " + result.status));
+    adminAlert(result.message || ("Payout status: " + result.status));
     await loadAccount();
   } catch (error) {
-    alert(error.message);
+    adminAlert(error.message);
   }
 }
 
@@ -1125,7 +1136,7 @@ async function processAdminPayout(id) {
       );
       if (verification.status === "paid") break;
     }
-    alert(verification?.message || "Transfer submitted. Check the request again shortly.");
+    adminAlert(verification?.message || "Transfer submitted. Check the request again shortly.");
     await loadAccount();
   } catch (error) {
     if (prepared && Number(error?.code) === 300) {
@@ -1144,7 +1155,7 @@ async function adminWithdrawalAction(id, action) {
   const message = action === "approve"
     ? "Approve this withdrawal for payout processing? No tokens are sent by this approval step."
     : "Reject this withdrawal request?";
-  if (!confirm(message)) return;
+  if (!(await adminConfirm(message))) return;
   try {
     const body = action === "reject" ? {note: "Rejected by TRAVIC administrator."} : {};
     const result = await apiRequest(
@@ -1152,7 +1163,7 @@ async function adminWithdrawalAction(id, action) {
       "POST",
       body
     );
-    alert(result.message || ("Request " + action + "d."));
+    adminAlert(result.message || ("Request " + action + "d."));
     await loadAccount();
   } catch (error) {
     alert(error.message);
