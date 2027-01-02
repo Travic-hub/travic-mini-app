@@ -926,14 +926,28 @@ async function apiRequest(path, method = "GET", body = null) {
     throw new Error("Please open TRAVIC inside Telegram.");
   }
 
-  const response = await fetch(API_BASE + path, {
-    method,
-    headers: {
-      "Authorization": "tma " + tg.initData,
-      "Content-Type": "application/json"
-    },
-    body: body === null ? undefined : JSON.stringify(body)
-  });
+  let response;
+  let lastNetworkError;
+  const attempts = method === "GET" ? 3 : 1;
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    try {
+      response = await fetch(API_BASE + path, {
+        method,
+        headers: {
+          "Authorization": "tma " + tg.initData,
+          "Content-Type": "application/json"
+        },
+        body: body === null ? undefined : JSON.stringify(body)
+      });
+      break;
+    } catch (error) {
+      lastNetworkError = error;
+      if (attempt + 1 >= attempts) {
+        throw new Error("Could not reach the TRAVIC server after " + attempts + " attempts. Check your internet connection and reopen the Mini App from Telegram.");
+      }
+      await new Promise(resolve => setTimeout(resolve, 1200 * (attempt + 1)));
+    }
+  }
 
   const data = await response.json();
 
@@ -1125,9 +1139,11 @@ async function loadAccount() {
         console.warn("TRAVIC " + name + " panel unavailable:", error);
       }
     }));
+    return true;
   } catch (error) {
-    setText("status", "Connection issue: " + error.message + ". Tap refresh to retry.");
+    setText("status", "Connection issue: " + error.message);
     console.error("TRAVIC core account error:", error);
+    return false;
   }
 }
 
@@ -1188,7 +1204,8 @@ if (refreshWalletButton) {
     refreshWalletButton.disabled = true;
     refreshWalletButton.textContent = "CHECKING TON MAINNET…";
     try {
-      await loadAccount();
+      const refreshed = await loadAccount();
+      if (!refreshed) throw new Error(document.getElementById("status")?.textContent || "Account refresh failed.");
       setText("walletRefreshStatus", "Wallet balance and mining tier refreshed.");
     } catch (error) {
       setText("walletRefreshStatus", "Refresh failed: " + error.message);
@@ -1562,7 +1579,7 @@ try {
     }
   });
 
-  prepareTonProof();
+  prepareTonProof().catch(error => console.error("Initial TON proof setup failed:", error));
 
 } catch (error) {
   console.error("TON Connect error:", error);
